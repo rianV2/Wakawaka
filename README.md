@@ -7,6 +7,8 @@ languages, and AI model costs.
 
 Zero dependencies — plain Node ≥ 18.
 
+![Wakawaka dashboard](assets/screenshot.png)
+
 ## Run
 
 ```bash
