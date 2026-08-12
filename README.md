@@ -38,3 +38,7 @@ load — screenshot immediately after navigation:
 
 Errors (missing key, API failure) render as a clean error card, so the
 screenshot is always legible.
+
+## License
+
+[MIT](LICENSE)
