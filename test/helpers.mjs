@@ -9,10 +9,16 @@ export async function startServer(port = 8899) {
     stdio: 'ignore',
   });
   const url = `http://localhost:${port}`;
-  for (let i = 0; i < 50; i++) {
-    try { await fetch(url + '/'); break; } catch { await sleep(100); }
+  const attempts = 50;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url + '/');
+      if (res.ok) return { url, close: () => proc.kill() };
+    } catch { /* not up yet */ }
+    await sleep(100);
   }
-  return { url, close: () => proc.kill() };
+  proc.kill();
+  throw new Error(`server failed to start on port ${port} after ${attempts} attempts`);
 }
 
 export async function fetchText(url, init) {
