@@ -8,19 +8,23 @@ export const CARD_W = 640;
 // Accept partial payloads: every optional field gets a safe default so a card
 // never renders "undefined".
 export function normalizeStory(raw = {}) {
-  const facts = (raw.facts ?? []).map((f) => ({
+  // Array checks, not just ?? — a payload may carry any JSON type in any field.
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const facts = arr(raw?.facts).map((f) => ({
     text: String(f?.text ?? ''),
-    sources: (f?.sources ?? []).map((s) => ({
+    sources: arr(f?.sources).map((s) => ({
       name: String(s?.name ?? ''), date: String(s?.date ?? ''), url: String(s?.url ?? ''),
     })).filter((s) => s.name),
   })).filter((f) => f.text);
+  const rank = raw?.rank;
   return {
-    rank: raw.rank ?? null,
-    headline: String(raw.headline ?? ''),
-    category: String(raw.category ?? ''),
+    // Only a finite number is a usable rank badge.
+    rank: typeof rank === 'number' && Number.isFinite(rank) ? rank : (rank ?? null),
+    headline: String(raw?.headline ?? ''),
+    category: String(raw?.category ?? ''),
     facts,
-    expert: String(raw.expert ?? ''),
-    watch: String(raw.watch ?? ''),
+    expert: String(raw?.expert ?? ''),
+    watch: String(raw?.watch ?? ''),
   };
 }
 
@@ -86,7 +90,8 @@ const GAP = 20;
 export function sanitizeId(raw) {
   const id = String(raw ?? '')
     .replace(/\.+/g, '')
-    .replace(/[^a-zA-Z0-9_-]/g, '');
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 100);   // bounded, so an absurd id can never reach open() as ENAMETOOLONG
   return id || `rec-${Date.now()}`;
 }
 
@@ -98,15 +103,34 @@ export function saveRecord(newsDir, id, payload) {
 }
 
 export function readRecord(newsDir, id) {
-  const file = join(newsDir, `${sanitizeId(id)}.json`);
-  if (!existsSync(file)) throw new Error(`News record not found: ${sanitizeId(id)}`);
-  return JSON.parse(readFileSync(file, 'utf8'));
+  const safe = sanitizeId(id);
+  const file = join(newsDir, `${safe}.json`);
+  // "not found" names the record because that helps the reader and carries no
+  // path. Every other failure is reported without the message from fs/JSON,
+  // which would embed the absolute path or a parser offset.
+  if (!existsSync(file)) throw new Error(`News record not found: ${safe}`);
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    throw new Error(`Could not read the record "${safe}"`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Record "${safe}" is not readable JSON`);
+  }
 }
 
 // Greedy balance: each story joins the currently shortest column, so a tall
 // story does not strand a column. Cards keep their natural height.
 export function layout(stories, cols) {
-  const n = Math.max(1, Math.min(4, Number(cols) || 2));
+  // Round before clamping: a fractional count would make `new Array(n)` throw.
+  // Unparseable input (NaN, '', 'abc') falls back to the default; a real but
+  // out-of-range number (-1, 99, Infinity) clamps to the nearest legal count.
+  const raw = Number(cols);
+  const asked = Number.isNaN(raw) ? 2 : Math.round(raw) || 2;
+  const n = Math.max(1, Math.min(4, asked));
   const columns = Array.from({ length: n }, () => []);
   const heights = new Array(n).fill(0);
   for (const s of stories) {
@@ -158,7 +182,13 @@ export async function render({ query, body, ctx }) {
   try {
     if (body) {
       // POST: record first, then render — a failed screenshot never loses data.
-      const id = saveRecord(newsDir, body.id ?? body.edition, body);
+      let id;
+      try {
+        id = saveRecord(newsDir, body.id ?? body.edition, body);
+      } catch {
+        // fs errors embed the absolute path; never put one on the page.
+        throw new Error('Could not save this record.');
+      }
       payload = { ...body, id };
     } else {
       payload = readRecord(newsDir, query.get('id') ?? 'sample');
@@ -175,19 +205,26 @@ export async function render({ query, body, ctx }) {
     });
   }
 
-  const limit = Number(query.get('limit')) || Infinity;
-  const stories = (payload.stories ?? []).slice(0, limit).map(normalizeStory);
+  // A record is only ever as trustworthy as whatever was posted, and a saved
+  // record must stay renderable forever — so every field is treated as
+  // untrusted here rather than assumed to have the documented shape.
+  const rawLimit = Number(query.get('limit'));
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : Infinity;
+  const list = Array.isArray(payload.stories) ? payload.stories : [];
+  const stories = list.slice(0, limit).map((s) => normalizeStory(s ?? {}));
   const { canvasW, columns } = layout(stories, query.get('cols') ?? 2);
 
   const sheet = `<div class="sheet">${columns.map((col) =>
     `<div class="col">${col.map((s) => storyCard(C, s)).join('')}</div>`).join('')}</div>`;
 
-  const subtitle = [payload.edition, `${stories.length} stories`]
+  const edition = typeof payload.edition === 'string' ? payload.edition : '';
+  const pageTitle = typeof payload.title === 'string' && payload.title ? payload.title : title;
+  const subtitle = [edition, `${stories.length} stories`]
     .filter(Boolean).join(' · ');
 
   return renderShell({
-    C, title: payload.title ?? title, css: PAGE_CSS(C, canvasW),
-    body: pageHeader({ title: payload.title ?? title, subtitle }) + sheet,
+    C, title: pageTitle, css: PAGE_CSS(C, canvasW),
+    body: pageHeader({ title: pageTitle, subtitle }) + sheet,
     footerLeft, footerRight,
   });
 }
