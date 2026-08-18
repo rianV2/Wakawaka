@@ -48,9 +48,11 @@ export function segBar(segments) {
   return `<div class="segbar">${cells}</div>`;
 }
 
-export function errorCard(message) {
+// The title names whatever the page failed to load, so the wording stays the
+// page's business and this kit stays feature-agnostic.
+export function errorCard(message, title = 'Couldn’t load data') {
   return `<div class="card error-card">
-    <div class="error-title">Couldn’t load data</div>
-    <div class="error-msg">${esc(message)}</div>
-  </div>`;
+      <div class="error-title">${esc(title)}</div>
+      <div class="error-msg">${esc(message)}</div>
+    </div>`;
 }
