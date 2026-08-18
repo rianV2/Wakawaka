@@ -7,7 +7,7 @@ import lumina from '../src/themes/lumina.mjs';
 import { normalizeStory, storyCard, estimateHeight, CARD_W } from '../src/pages/news.mjs';
 
 const SAMPLE = JSON.parse(
-  readFileSync('docs/superpowers/specs/news-payload-sample.json', 'utf8'));
+  readFileSync('test/fixtures/news-sample.json', 'utf8'));
 const STORY = SAMPLE.stories[0];
 
 test('normalizeStory keeps real fields and defaults the missing ones', () => {

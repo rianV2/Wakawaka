@@ -1,0 +1,40 @@
+{
+  "title": "Daily News Report",
+  "edition": "2026-08-14",
+  "stories": [
+    {
+      "rank": 5,
+      "headline": "IHSG Jumps to 6,401 After Prabowo Speech; Foreign Investors Net Buy Rp1.56T in August",
+      "category": "Indonesia Finance",
+      "facts": [
+        {
+          "text": "IHSG melonjak ~100 poin to the 6,401 level on 14 August 2026 trading.",
+          "sources": [
+            { "name": "achmadnurhidayat.id", "date": "14 Aug", "url": "https://achmadnurhidayat.id" }
+          ]
+        },
+        {
+          "text": "Rupiah and IHSG moved in tandem, strengthening after President Prabowo's speech on fiscal discipline for 2027.",
+          "sources": [
+            { "name": "Kompas.com", "date": "14 Aug", "url": "https://www.kompas.com" },
+            { "name": "Tempo.co", "date": "14 Aug", "url": "https://www.tempo.co" }
+          ]
+        },
+        {
+          "text": "Foreign investors were net buyers of Rp1.56 trillion throughout August 2026 so far.",
+          "sources": [
+            { "name": "CNBC Indonesia", "date": "13 Aug", "url": "https://www.cnbcindonesia.com" }
+          ]
+        },
+        {
+          "text": "Earlier (13 Aug), IHSG opened higher then turned lower after the MSCI review offered no relief; Rupiah was stuck at Rp17,867/USD.",
+          "sources": [
+            { "name": "Ajaib", "date": "13 Aug", "url": "https://www.ajaib.co.id" }
+          ]
+        }
+      ],
+      "expert": "The MSCI review on 13 Aug gave no upward reweighting, but Prabowo's fiscal-discipline message for 2027 reassured markets and reversed the slide. The Rp1.56T foreign net buy suggests offshore confidence is quietly recovering despite the MSCI disappointment.",
+      "watch": "RAPBN 2027 announcement and the next Bank Indonesia RDG rate decision (BI Rate currently held at 5.75%); continued MSCI-related foreign flow into Indonesian equities."
+    }
+  ]
+}

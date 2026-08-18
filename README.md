@@ -36,16 +36,57 @@ Unknown values fall back to `lumina`.
 | `lumina` (default) | Geist + JetBrains Mono. Bright blue series on white cards over a soft grey page, soft ambient shadows, rose human series. |
 | `meridian` | IBM Plex Sans + Plex Mono. Deep navy series on tonal grey cards over a white page, no shadows or borders, wide slab columns with a grey human plinth, 40px display heading. |
 
-Each theme is one object in `THEMES` at the top of [server.mjs](server.mjs) —
-colors, fonts, radii, and chart character (bar width, ring stroke, bar radius).
-Series colors are validated for colorblind-safety and contrast against that
-theme's own surface, so add a theme by copying an entry and re-validating.
+Each theme is one object in [src/themes/](src/themes/) — colors, fonts,
+radii, and chart character (bar width, ring stroke, bar radius). Series
+colors are validated for colorblind-safety and contrast against that theme's
+own surface, so add a theme by copying an entry and re-validating.
 
 ## Data cache
 
-Each day is stored as `data/YYYY-MM-DD.json` after first fetch. Past days are
-served from cache; today is always refetched (still accumulating). Delete a
-file to force a refetch.
+Each day is stored as `data/wakatime/YYYY-MM-DD.json` after first fetch. Past
+days are served from cache; today is always refetched (still accumulating).
+Delete a file to force a refetch.
+
+## Structure
+
+    server.mjs           router — resolves the theme, dispatches to a page
+    src/themes/          token bags (lumina, meridian) + registry
+    src/lib/             dates, formatting, charts, page shell, UI kit
+    src/pages/           one file per feature: wakatime.mjs, news.mjs
+    data/wakatime/       per-day WakaTime cache
+    data/news/           posted news records
+
+`GET /routes` lists every route and its parameters, plain-text.
+
+Adding a feature: create `src/pages/<name>.mjs` exporting `route`, `params`,
+and `render({ query, body, ctx })`, then register it in `src/pages/index.mjs`.
+`ctx` is `{ C, tz, env, rootDir }` — `C` is the resolved theme, so a new page
+supports every theme for free.
+
+## News report
+
+Post a payload; the server saves it to `data/news/<id>.json` and renders it
+as tiled story cards, two columns by default:
+
+```bash
+curl -X POST http://localhost:8787/news \
+  -H 'content-type: application/json' \
+  --data-binary @test/fixtures/news-sample.json
+```
+
+![Wakawaka news report — meridian theme, four stories](assets/screenshot-news.png)
+
+Re-render a saved record: `GET /news?id=<id>` (also takes `?theme=`).
+`?cols=` sets the column count (1-4, default 2); `?limit=` caps how many
+stories render. The record id comes from the payload's `id` field, falling
+back to `edition` if `id` is absent. The payload shape — `title`, `edition`,
+and a `stories` array of `rank` / `headline` / `category` / `facts` (each
+with cited `sources`) / `expert` / `watch` — is documented by
+[`test/fixtures/news-sample.json`](test/fixtures/news-sample.json) itself.
+
+## Tests
+
+    make test     # node --test test/*.test.mjs
 
 ## Hermes screenshot flow
 

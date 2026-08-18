@@ -7,7 +7,7 @@ import { sanitizeId, saveRecord, readRecord, layout, route, params } from '../sr
 import { startServer, fetchText } from './helpers.mjs';
 
 const SAMPLE = JSON.parse(
-  readFileSync('docs/superpowers/specs/news-payload-sample.json', 'utf8'));
+  readFileSync('test/fixtures/news-sample.json', 'utf8'));
 
 // Records the HTTP tests create land in the real data dir; remove them so a
 // test run leaves no trace (and no poison record for the next run to trip on).

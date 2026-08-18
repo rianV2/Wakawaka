@@ -4,6 +4,8 @@
 #   make START=2026-08-05 END=2026-08-11
 #   make stop           # stop the server
 #   make restart        # restart the server
+#   make test           # run the test suite
+#   make news FILE=test/fixtures/news-sample.json   # post a news payload
 
 PORT ?= 8787
 
@@ -17,7 +19,7 @@ endif
 URL := http://localhost:$(PORT)/$(QUERY)
 
 .DEFAULT_GOAL := up
-.PHONY: up start open stop restart
+.PHONY: up start open stop restart test news
 
 up: start open
 
@@ -38,3 +40,11 @@ stop:
 	@echo "stopped"
 
 restart: stop start
+
+test:
+	@node --test test/*.test.mjs
+
+news:
+	@curl -s -X POST http://localhost:$(PORT)/news \
+	  -H 'content-type: application/json' \
+	  --data-binary @$(FILE) > /dev/null && echo "posted $(FILE)"
