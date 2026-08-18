@@ -130,7 +130,10 @@ export function layout(stories, cols) {
   // out-of-range number (-1, 99, Infinity) clamps to the nearest legal count.
   const raw = Number(cols);
   const asked = Number.isNaN(raw) ? 2 : Math.round(raw) || 2;
-  const n = Math.max(1, Math.min(4, asked));
+  // Never reserve more columns than there are stories: a single story on a
+  // 2-column sheet would leave an empty column's worth of dead space in the
+  // screenshot. An empty record still gets one column so the page has width.
+  const n = Math.min(Math.max(1, Math.min(4, asked)), Math.max(1, stories.length));
   const columns = Array.from({ length: n }, () => []);
   const heights = new Array(n).fill(0);
   for (const s of stories) {

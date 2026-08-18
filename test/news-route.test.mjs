@@ -97,16 +97,29 @@ test('POST rejects a body that is not JSON', async () => {
 
 test('layout survives a fractional or junk column count', () => {
   // Number('1.5') is 1.5 and new Array(1.5) throws RangeError.
+  // Uses four stories so the column count is exercised on its own; with fewer
+  // stories than columns the count is capped by the story count (see below).
+  const four = [{ h: 1 }, { h: 1 }, { h: 1 }, { h: 1 }];
   for (const [input, want] of [
     ['1.5', 2], ['2.4', 2], ['3.6', 4], ['abc', 2], ['', 2],
     ['-1', 1], ['0', 2], ['99', 4], ['Infinity', 4], ['NaN', 2],
   ]) {
-    const l = layout([{ h: 1 }], input);
+    const l = layout(four, input);
     assert.ok(Number.isInteger(l.cols), `cols must be an integer for ${input}, got ${l.cols}`);
     assert.ok(l.cols >= 1 && l.cols <= 4, `cols out of range for ${input}: ${l.cols}`);
     assert.equal(l.cols, want, `cols for ${JSON.stringify(input)}`);
-    assert.equal(l.columns.flat().length, 1, 'story survives');
+    assert.equal(l.columns.flat().length, four.length, 'every story survives');
   }
+});
+
+test('layout never reserves more columns than there are stories', () => {
+  // A lone story on a 2-column sheet would leave an empty column of dead
+  // space in the screenshot.
+  assert.equal(layout([{ h: 1 }], 2).cols, 1, 'one story uses one column');
+  assert.equal(layout([{ h: 1 }], 4).cols, 1, 'an explicit cols cannot exceed the story count');
+  assert.equal(layout([{ h: 1 }, { h: 1 }], 4).cols, 2);
+  assert.equal(layout([], 2).cols, 1, 'an empty record still has width');
+  assert.equal(layout([{ h: 1 }], 2).canvasW, 680, 'canvas narrows to the single column');
 });
 
 test('a fractional ?cols renders instead of crashing', async () => {
