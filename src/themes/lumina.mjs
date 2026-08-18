@@ -22,6 +22,7 @@ export default {
     baseline: '#c3c6d7',
     border: '#e2e8f0',
     ai: '#2563eb',
+    onAccent: '#ffffff',  // text on an ${C.ai} fill
     human: '#ba1a1a',
     ringTrack: '#dbe1ff',
     tokenDark: '#004ac6',
