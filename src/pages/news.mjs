@@ -84,6 +84,11 @@ export const params = [
 
 const GAP = 20;
 
+// The error sheet is one card wide and this tall — a portrait card that reads
+// as a card in a screenshot, rather than the content-height strip that
+// `height: auto` would give a page holding only a header and one message.
+const ERROR_PAGE_H = 520;
+
 // Filenames only — no separators, no traversal, never empty.
 // Dot runs go first so '../../etc/passwd' collapses to 'etcpasswd' rather than
 // keeping leading dots; a lone '.' or '..' could otherwise name a directory.
@@ -202,8 +207,13 @@ export async function render({ query, body, ctx }) {
   const footerRight = `generated ${nowStamp(tz)}`;
 
   if (error) {
+    // One card's worth of width, and a real height: `.error-card { flex: 1 }`
+    // only centres inside a page that has one, and the sheet's `height: auto`
+    // would otherwise collapse the card into an illegible strip.
     return renderShell({
-      C, title, css: PAGE_CSS(C, CARD_W * 2 + GAP * 3), footerLeft, footerRight,
+      C, title, footerLeft, footerRight,
+      css: `${PAGE_CSS(C, CARD_W + GAP * 2)}
+  .page { height: ${ERROR_PAGE_H}px; }`,
       body: pageHeader({ title, subtitle: 'no record' }) + errorCard(error),
     });
   }

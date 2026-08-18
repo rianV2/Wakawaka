@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sanitizeId, saveRecord, readRecord, layout, route, params } from '../src/pages/news.mjs';
+import { sanitizeId, saveRecord, readRecord, layout, route, params, render, CARD_W }
+  from '../src/pages/news.mjs';
+import lumina from '../src/themes/lumina.mjs';
 import { startServer, fetchText } from './helpers.mjs';
 
 const SAMPLE = JSON.parse(
@@ -188,4 +190,59 @@ test('readRecord reports a corrupt file without leaking the parser error', () =>
     assert.ok(!/\/|\\/.test(e.message), `path leaked: ${e.message}`);
     return true;
   });
+});
+
+// --- page sizing -----------------------------------------------------------
+
+const renderNews = (qs, ctx = {}) => render({
+  query: new URLSearchParams(qs), body: null,
+  ctx: { C: lumina, tz: 'Asia/Jakarta', rootDir: process.cwd(), ...ctx },
+});
+
+const pageWidth = (html) => {
+  const m = html.match(/\.page \{ width: (\d+)px/);
+  assert.ok(m, 'the news sheet must declare its own page width');
+  return Number(m[1]);
+};
+
+test('the sheet is as wide as the columns it renders', async () => {
+  // The scale-to-fit script measures the page, so the declared width is what
+  // actually governs the screenshot at every column count. Four stories, so
+  // layout()'s "never more columns than stories" cap never masks the sizing.
+  const sample = JSON.parse(readFileSync('test/fixtures/news-sample.json', 'utf8'));
+  const story = sample.stories[0];
+  mkdirSync(RECORDS, { recursive: true });
+  writeFileSync(join(RECORDS, 'widths.json'),
+    JSON.stringify({ stories: [story, story, story, story] }));
+  try {
+    const widths = {};
+    for (const cols of [1, 2, 3, 4]) {
+      widths[cols] = pageWidth(await renderNews(`id=widths&cols=${cols}`));
+    }
+    for (const cols of [1, 2, 3, 4]) {
+      assert.equal(widths[cols], cols * CARD_W + (cols + 1) * 20,
+        `?cols=${cols} must size the page for ${cols} column(s)`);
+    }
+    // The regression: every count used to emit the same 1440px-scaled frame.
+    assert.ok(widths[1] < widths[2] && widths[2] < widths[4],
+      'more columns must mean a wider sheet, not a rescaled one');
+    assert.notEqual(widths[4], widths[1], 'cols=4 must not render at cols=1 width');
+  } finally { dropRecord('widths'); }
+});
+
+test('the news error page renders a legible card, not a collapsed strip', async () => {
+  const html = await renderNews('id=definitely-no-such-record');
+  assert.ok(html.includes('class="card error-card"'), 'error path renders the error card');
+  assert.ok(html.startsWith('<!doctype html>') && html.trimEnd().endsWith('</html>'));
+
+  // `.error-card { flex: 1 }` only centres inside a page with a real height;
+  // the sheet's `height: auto` would collapse it. A later rule must win.
+  const heights = [...html.matchAll(/\.page \{[^}]*height: ([^;}]+)/g)].map((m) => m[1].trim());
+  assert.ok(heights.length, 'the error page must set a page height');
+  const final = heights[heights.length - 1];
+  assert.notEqual(final, 'auto', 'the error page must not be content-height');
+  assert.ok(parseInt(final, 10) >= 300, `error page too short to read as a card: ${final}`);
+
+  // One card wide, not a 2-column sheet with a lone centred message.
+  assert.equal(pageWidth(html), CARD_W + 40);
 });
