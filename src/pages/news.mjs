@@ -5,13 +5,6 @@ import { esc } from '../lib/format.mjs';
 
 export const CARD_W = 640;
 
-// format.mjs's esc() neutralizes tag/attribute delimiters (<>&"), which is
-// enough to stop markup from parsing — but this module's payload text is
-// agent-supplied and untrusted, so belt-and-suspenders: also entity-encode
-// '=' so no literal `attr=value` substring (e.g. "onerror=") ever survives
-// into the served HTML, even as inert text.
-const escText = (s) => esc(s).replace(/=/g, '&#61;');
-
 // Accept partial payloads: every optional field gets a safe default so a card
 // never renders "undefined".
 export function normalizeStory(raw = {}) {
@@ -35,22 +28,22 @@ export function normalizeStory(raw = {}) {
 // screenshot. The URLs stay in the saved JSON record.
 const citation = (sources) => sources.length
   ? `<span class="cite">${sources.map((s) =>
-      escText(s.date ? `${s.name} · ${s.date}` : s.name)).join(' · ')}</span>`
+      esc(s.date ? `${s.name} · ${s.date}` : s.name)).join(' · ')}</span>`
   : '';
 
 export function storyCard(C, story) {
   const s = story;
   const rank = s.rank != null ? `<span class="rank">${esc(String(s.rank))}</span>` : '';
-  const cat = s.category ? `<span class="chip">${escText(s.category)}</span>` : '';
+  const cat = s.category ? `<span class="chip">${esc(s.category)}</span>` : '';
   const facts = s.facts.length ? `<ul class="facts">${s.facts.map((f) =>
-    `<li>${escText(f.text)} ${citation(f.sources)}</li>`).join('')}</ul>` : '';
+    `<li>${esc(f.text)} ${citation(f.sources)}</li>`).join('')}</ul>` : '';
   const expert = s.expert
-    ? `<div class="analysis"><span class="alabel">Expert take</span>${escText(s.expert)}</div>` : '';
+    ? `<div class="analysis"><span class="alabel">Expert take</span>${esc(s.expert)}</div>` : '';
   const watch = s.watch
-    ? `<div class="analysis"><span class="alabel">What to watch</span>${escText(s.watch)}</div>` : '';
+    ? `<div class="analysis"><span class="alabel">What to watch</span>${esc(s.watch)}</div>` : '';
   return `<article class="card story">
     <div class="story-top">${rank}${cat}</div>
-    <h2 class="story-headline">${escText(s.headline)}</h2>
+    <h2 class="story-headline">${esc(s.headline)}</h2>
     ${facts}${expert}${watch}
   </article>`;
 }

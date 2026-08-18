@@ -56,8 +56,20 @@ test('cards escape untrusted payload text', () => {
     facts: [{ text: '<script>bad()</script>', sources: [{ name: '<b>', date: 'x' }] }],
   }));
   assert.ok(!html.includes('<script>'));
-  assert.ok(!html.includes('onerror='));
+  // Escaping '<' makes the payload inert — it can never parse as a tag, so an
+  // attribute-looking substring like "onerror=" surviving as plain text is
+  // not exploitable. Assert on the actual safety property instead: no live
+  // tag was produced, and the payload is present but escaped.
+  assert.ok(!html.includes('<img'), 'no live tag was produced');
+  assert.ok(html.includes('&lt;img'), 'the payload is present but escaped');
   assert.ok(html.includes('&lt;'));
+});
+
+test('legitimate text with "=" survives escaping unmangled', () => {
+  const html = storyCard(lumina, normalizeStory({
+    headline: 'BI Rate = 5.75%',
+  }));
+  assert.ok(html.includes('BI Rate = 5.75%'), 'literal "=" in real copy must not be mangled');
 });
 
 test('cards use theme tokens, never hardcoded color', () => {
