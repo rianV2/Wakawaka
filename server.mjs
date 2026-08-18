@@ -11,108 +11,12 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveTheme, themeNames } from './src/themes/index.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(ROOT, 'data');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8787;
 const TZ = 'Asia/Jakarta';
-
-// ----------------------------------------------------------------- themes ---
-// Each theme carries colors, type, and shape tokens. Chart series colors are
-// CVD-validated against the theme's own surface (scripts in the dataviz skill).
-// Select with THEME= in .env; see .env.example for options.
-const THEMES = {
-  // Derived from stitch_refined_light_dashboard_ui/DESIGN.md ("Lumina").
-  // Bright blue series on white cards; airy, soft-shadow depth.
-  lumina: {
-    name: 'Lumina',
-    fontBody: '"Geist", system-ui, -apple-system, "Segoe UI", sans-serif',
-    fontMono: '"JetBrains Mono", ui-monospace, monospace',
-    fontUrl: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap',
-    radiusCard: '16px',
-    cardShadow: '0 1px 3px rgba(0,0,0,.05), 0 10px 15px -3px rgba(0,0,0,.03)',
-    titleSize: '28px',
-    titleTracking: '-0.02em',
-    cardTitleSize: '18px',
-    headerH: '48px',
-    barRadius: 2,
-    pagePlane: '#f7f9fb',
-    surface: '#ffffff',
-    inkPrimary: '#191c1e',
-    inkSecondary: '#434655',
-    inkMuted: '#737686',
-    grid: '#e6e8ea',
-    baseline: '#c3c6d7',
-    border: '#e2e8f0',
-    ai: '#2563eb',
-    human: '#ba1a1a',
-    ringTrack: '#dbe1ff',
-    tokenDark: '#004ac6',
-    tokenMid: '#2563eb',
-    tokenLight: '#7fa3f0',
-    track: '#f1f5f9',
-    badgeBg: '#f7f9fb',
-    good: '#006242',
-    bad: '#ba1a1a',
-    humanBase: null,       // Lumina keeps the rose human series
-    ringStroke: 14,
-    barWidthMax: 44,
-    listTitleSize: '18px',
-    listTitleCaps: 'none',
-    listTitleTracking: 'normal',
-    listTitleColor: '#191c1e',
-    rowBarH: '8px',
-  },
-
-  // Derived from ref/stitch_dark_blue/DESIGN.md ("Lumina Blue"). Deep navy
-  // series on tonal grey cards over a white page — depth by tonal layer, no
-  // shadow, no border (as in the reference screen). The guide's #1e40af sits
-  // just under the validator's lightness band as a bar fill, so the series
-  // step is #2249c4 (same hue, passes every gate).
-  meridian: {
-    name: 'Meridian',
-    // IBM Plex: institutional, engineered — a deliberate counterpoint to
-    // Lumina's Geist; Plex Mono keeps figures aligned in the data columns.
-    fontBody: '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
-    fontMono: '"IBM Plex Mono", ui-monospace, monospace',
-    fontUrl: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap',
-    radiusCard: '16px',
-    cardShadow: 'none',
-    titleSize: '40px',
-    titleTracking: '-0.02em',
-    cardTitleSize: '24px',
-    headerH: '62px',
-    barRadius: 8,
-    pagePlane: '#ffffff',   // white page…
-    surface: '#f2f4f6',     // …grey cards (tonal layer, per the reference)
-    inkPrimary: '#0f172a',
-    inkSecondary: '#475569',
-    inkMuted: '#64748b',
-    grid: '#e2e6ea',
-    baseline: '#cbd5e1',
-    border: 'transparent',
-    ai: '#2249c4',
-    human: '#ba1a1a',
-    ringTrack: '#dfe3e8',
-    tokenDark: '#00288e',
-    tokenMid: '#1e40af',
-    tokenLight: '#6b86e0',
-    track: '#dfe3e8',   // one step darker than the grey card so tracks read
-    badgeBg: '#f2f4f6',
-    good: '#004c6e',
-    bad: '#ba1a1a',
-    // Meridian-specific chart character (see the reference screen):
-    humanBase: '#dfe3e8',  // human additions read as a light grey plinth
-    ringStroke: 12,
-    barWidthMax: 96,       // wide, slab-like columns
-    // list cards use small uppercase labels, not headings (per the reference)
-    listTitleSize: '13px',
-    listTitleCaps: 'uppercase',
-    listTitleTracking: '.08em',
-    listTitleColor: '#475569',
-    rowBarH: '3px',   // hairline progress bars, per the reference
-  },
-};
 
 // ------------------------------------------------------------------- env ----
 function loadEnv() {
@@ -128,12 +32,7 @@ function loadEnv() {
 const ENV = loadEnv();
 
 // Active theme: THEME in .env, overridable per-request with ?theme=
-const DEFAULT_THEME = 'lumina';
-function pickTheme(name) {
-  const key = String(name ?? '').trim().toLowerCase();
-  return THEMES[key] ?? THEMES[String(ENV.THEME ?? '').trim().toLowerCase()] ?? THEMES[DEFAULT_THEME];
-}
-let C = pickTheme(); // set per-request; charts read the active theme
+let C = resolveTheme(null, ENV.THEME); // set per-request; charts read the active theme
 
 // ------------------------------------------------------------------ dates ---
 const todayLocal = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
@@ -635,7 +534,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   if (url.pathname !== '/') { res.writeHead(404).end('not found'); return; }
 
-  C = pickTheme(url.searchParams.get('theme')); // ?theme= overrides THEME in .env
+  C = resolveTheme(url.searchParams.get('theme'), ENV.THEME); // ?theme= overrides THEME in .env
 
   const today = todayLocal();
   let end = parseDateParam(url.searchParams.get('end')) ?? today;
