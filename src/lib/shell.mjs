@@ -26,10 +26,10 @@ function baseCss(C, cssSlots = {}) {
     font-family: ${C.fontBody};
   }
   .mono { font-family: ${C.fontMono}; font-weight: 500; }
-  /* Fixed 1440×1080 canvas (the screenshot frame), scaled to fit the viewport.
-     At exactly 1440×1080 the scale is 1 — pixel-identical for hermes. */
+  /* Fixed ${CANVAS.w}×${CANVAS.h} canvas (the screenshot frame), scaled to fit the viewport.
+     At exactly ${CANVAS.w}×${CANVAS.h} the scale is 1 — pixel-identical for hermes. */
   .page {
-    position: absolute; left: 0; top: 0; width: 1440px; height: 1080px;
+    position: absolute; left: 0; top: 0; width: ${CANVAS.w}px; height: ${CANVAS.h}px;
     transform-origin: top left;
     display: flex; flex-direction: column; padding: 22px 28px; gap: 20px;
   }
@@ -87,13 +87,22 @@ ${at('afterCardTitleRow')}
   return sheet.split('\n').filter((l) => l !== SLOT_EMPTY).join('\n');
 }
 
+// Scale whatever the page actually measures, not a hardcoded canvas size.
+// The dashboard is a fixed CANVAS-sized box, so it measures exactly that and
+// still lands on scale 1 at that viewport. The news sheet sets its own width
+// per column count and `height: auto`, so only a live measurement fits it.
+//
+// offsetWidth/offsetHeight are the untransformed border-box, so re-measuring
+// after a scale is applied returns the same numbers (no feedback loop). The
+// max(1, …) guards a zero measurement from producing a NaN/Infinity scale.
 const FIT_SCRIPT = `    (function () {
       var page = document.querySelector('.page');
       function fit() {
-        var s = Math.min(innerWidth / ${CANVAS.w}, innerHeight / ${CANVAS.h});
+        var w = Math.max(1, page.offsetWidth), h = Math.max(1, page.offsetHeight);
+        var s = Math.min(innerWidth / w, innerHeight / h);
         page.style.transform = 'scale(' + s + ')';
-        page.style.left = Math.max(0, (innerWidth - ${CANVAS.w} * s) / 2) + 'px';
-        page.style.top = Math.max(0, (innerHeight - ${CANVAS.h} * s) / 2) + 'px';
+        page.style.left = Math.max(0, (innerWidth - w * s) / 2) + 'px';
+        page.style.top = Math.max(0, (innerHeight - h * s) / 2) + 'px';
       }
       fit();
       addEventListener('resize', fit);

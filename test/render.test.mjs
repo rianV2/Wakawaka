@@ -68,6 +68,32 @@ test('shell emits one canvas at the fixed size with theme fonts', () => {
   assert.ok(html.includes(meridian.pagePlane));
 });
 
+// The fit script is shared by every page, but only the dashboard is canvas-
+// sized. A script that divides by the CANVAS constants mis-scales any page
+// that sets its own width (e.g. /news at ?cols=1 or ?cols=4), so it must scale
+// from the page's own measured box instead.
+test('the fit script scales from the measured page, not a fixed canvas', () => {
+  const html = renderShell({
+    C: meridian, title: 'T', body: 'B', footerLeft: 'L', footerRight: 'R',
+  });
+  const script = html.slice(html.lastIndexOf('<script>'));
+
+  // It must measure the element it is about to transform.
+  assert.match(script, /page\.offset(Width|Height)/,
+    'fit must read the page’s rendered size');
+  assert.ok(script.includes('page.offsetWidth') && script.includes('page.offsetHeight'),
+    'both axes must come from the measurement, not just one');
+
+  // And it must not divide the viewport by a baked-in canvas size — that is
+  // exactly the bug: a 2620px news sheet scaled as if it were CANVAS.w wide.
+  assert.doesNotMatch(script, new RegExp(`innerWidth\\s*/\\s*${CANVAS.w}`),
+    'width must not be hardcoded to the canvas');
+  assert.doesNotMatch(script, new RegExp(`innerHeight\\s*/\\s*${CANVAS.h}`),
+    'height must not be hardcoded to the canvas');
+  assert.ok(!script.includes(String(CANVAS.w)) && !script.includes(String(CANVAS.h)),
+    'no canvas dimension may appear in the fit script at all');
+});
+
 test('segBar renders one cell per non-zero segment', () => {
   const bar = segBar([{ v: 10, color: '#111' }, { v: 0, color: '#222' }, { v: 5, color: '#333' }]);
   assert.equal((bar.match(/<div style="flex:/g) || []).length, 2);
