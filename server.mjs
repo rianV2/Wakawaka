@@ -13,8 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { resolveTheme, themeNames } from './src/themes/index.mjs';
 import { loadEnv } from './src/lib/env.mjs';
 import { todayLocal, parseDateParam, addDays, datesBetween, fmtDayLabel, fmtRange, nowStamp } from './src/lib/dates.mjs';
-import { esc, compact, fmtTime, fmtMoney, niceCeil } from './src/lib/format.mjs';
+import { esc, compact, fmtTime, fmtMoney } from './src/lib/format.mjs';
 import { loadDays, aggregate } from './src/lib/wakatime.mjs';
+import { ringSvg, dailySvg } from './src/lib/charts.mjs';
+import { dot, deltaChip, tile, listCard, segBar } from './src/lib/ui.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(ROOT, 'data', 'wakatime');
@@ -23,163 +25,8 @@ const TZ = 'Asia/Jakarta';
 
 const ENV = loadEnv(join(ROOT, '.env'));
 
-// Active theme: THEME in .env, overridable per-request with ?theme=
-let C = resolveTheme(null, ENV.THEME); // set per-request; charts read the active theme
-
-// ------------------------------------------------------------------ SVG -----
-function ringSvg(pct, size = 148, stroke = C.ringStroke) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const filled = Math.max(0, Math.min(1, pct)) * c;
-  const cx = size / 2;
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-    <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${C.ringTrack}" stroke-width="${stroke}"/>
-    <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${C.ai}" stroke-width="${stroke}"
-      stroke-linecap="round" stroke-dasharray="${filled} ${c - filled}"
-      transform="rotate(-90 ${cx} ${cx})"/>
-  </svg>`;
-}
-
-// Stacked AI/human additions per day + aligned coding-hours strip, shared x.
-function dailySvg(days, width, height) {
-  const GUTTER = 52, PAD_R = 12, TOP = 20; // TOP leaves room for the value label
-  const plotW = width - GUTTER - PAD_R;
-  const hoursH = 64, dateH = 22, gapPanels = 30, hoursTitleH = 16;
-  const mainH = height - TOP - hoursH - dateH - gapPanels - hoursTitleH;
-  const band = plotW / days.length;
-  const barW = Math.min(C.barWidthMax, band * (C.humanBase ? 0.78 : 0.55));
-
-  // 8% headroom so the tallest bar's value label never collides with the top
-  const maxLines = niceCeil(Math.max(1, ...days.map((d) => d.aiAdd + d.humanAdd)) * 1.08);
-  const maxHours = niceCeil(Math.max(0.5, ...days.map((d) => d.seconds / 3600)));
-  const dense = days.length > 10;
-
-  let s = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${C.fontBody}">`;
-
-  // gridlines + ticks (main panel)
-  const ticks = 4;
-  for (let i = 0; i <= ticks; i++) {
-    const v = (maxLines / ticks) * i;
-    const y = TOP + mainH - (v / maxLines) * mainH;
-    s += `<line x1="${GUTTER}" y1="${y}" x2="${width - PAD_R}" y2="${y}" stroke="${i === 0 ? C.baseline : C.grid}" stroke-width="1"/>`;
-    s += `<text x="${GUTTER - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="${C.inkMuted}">${v >= 1000 ? compact(v) : Math.round(v)}</text>`;
-  }
-
-  const hoursTop = TOP + mainH + gapPanels + hoursTitleH;
-  s += `<text x="${GUTTER}" y="${TOP + mainH + gapPanels + 2}" font-size="11" font-weight="600" fill="${C.inkMuted}" letter-spacing=".04em">CODING HOURS PER DAY</text>`;
-  // hours strip gets its own gridlines + tick labels (0 / mid / max)
-  const hoursPlotH = hoursH - 16;
-  for (let i = 0; i <= 2; i++) {
-    const v = (maxHours / 2) * i;
-    const y = hoursTop + hoursH - (v / maxHours) * hoursPlotH;
-    s += `<line x1="${GUTTER}" y1="${y}" x2="${width - PAD_R}" y2="${y}" stroke="${i === 0 ? C.baseline : C.grid}" stroke-width="1"/>`;
-    s += `<text x="${GUTTER - 8}" y="${y + 4}" text-anchor="end" font-size="12" fill="${C.inkMuted}">${+v.toFixed(1)}h</text>`;
-  }
-
-  days.forEach((d, i) => {
-    const cx = GUTTER + band * i + band / 2;
-    const x = cx - barW / 2;
-    const total = d.aiAdd + d.humanAdd;
-
-    // --- main panel: stacked flush — human at baseline (square), AI stuck
-    // directly on top with a 2px rounded cap (style guide bar radius)
-    const humanH = (d.humanAdd / maxLines) * mainH;
-    const aiH = (d.aiAdd / maxLines) * mainH;
-    const baseY = TOP + mainH;
-    // Meridian renders human additions as a light grey plinth with a visible
-    // minimum, the way the reference screen does; Lumina keeps the rose series.
-    const humanFill = C.humanBase ?? C.human;
-    const humanDrawn = C.humanBase ? Math.max(humanH, 10) : humanH;
-    if (humanDrawn > 0.5 && (d.humanAdd > 0 || C.humanBase)) {
-      s += `<rect x="${x}" y="${baseY - humanDrawn}" width="${barW}" height="${humanDrawn}" fill="${humanFill}"/>`;
-    }
-    if (aiH > 0.5) {
-      const y = baseY - humanDrawn - aiH;
-      // cap the radius at a third of the bar so short bars don't read as pills
-      const r = Math.min(C.barRadius, aiH / 3, barW / 2);
-      s += `<rect x="${x}" y="${y}" width="${barW}" height="${aiH}" rx="${r}" fill="${C.ai}"/>`;
-      s += `<rect x="${x}" y="${y + r}" width="${barW}" height="${Math.max(0, aiH - r)}" fill="${C.ai}"/>`;
-    }
-    // value label on every bar
-    if (!d.noData) {
-      const y = baseY - humanDrawn - aiH - 7;
-      s += `<text x="${cx}" y="${y}" text-anchor="middle" font-size="12" font-weight="500" fill="${C.inkSecondary}">${compact(total)}</text>`;
-    } else {
-      s += `<text x="${cx}" y="${baseY - 6}" text-anchor="middle" font-size="10" fill="${C.inkMuted}">·</text>`;
-    }
-
-    // --- hours strip
-    const hh = ((d.seconds / 3600) / maxHours) * hoursPlotH;
-    if (hh > 0.5) {
-      const rH = Math.min(C.barRadius, hh / 3, barW / 2);
-      s += `<rect x="${x}" y="${hoursTop + hoursH - hh}" width="${barW}" height="${hh}" rx="${rH}" fill="${C.tokenLight}"/>`;
-      s += `<rect x="${x}" y="${hoursTop + hoursH - hh + rH}" width="${barW}" height="${Math.max(0, hh - rH)}" fill="${C.tokenLight}"/>`;
-    }
-    if (d.seconds > 0) {
-      const label = dense ? `${+(d.seconds / 3600).toFixed(1)}h` : fmtTime(d.seconds);
-      s += `<text x="${cx}" y="${hoursTop + hoursH - hh - 5}" text-anchor="middle" font-size="12" font-weight="500" fill="${C.inkSecondary}">${label}</text>`;
-    }
-
-    // --- date axis (shared)
-    const every = days.length > 10 ? 2 : 1;
-    if (i % every === 0) {
-      s += `<text x="${cx}" y="${height - 6}" text-anchor="middle" font-size="12" fill="${C.inkMuted}">${fmtDayLabel(d.date)}</text>`;
-    }
-  });
-
-  s += '</svg>';
-  return s;
-}
-
 // ---------------------------------------------------------------- markup ----
-const dot = (color) => `<span class="dot" style="background:${color}"></span>`;
-
-// Delta vs the previous period of equal length. upGood: whether an increase
-// is the good direction for this metric (time/prompts yes, cost/tokens no).
-function deltaChip(cur, prev, upGood, days, fmt) {
-  const period = `prev ${days}d`;
-  if (prev == null || prev <= 0) {
-    return `<span class="delta neutral">${period}: n/a</span>`;
-  }
-  const pct = (cur - prev) / prev;
-  const up = pct >= 0;
-  const mag = Math.abs(pct) * 100;
-  const text = mag >= 1000 ? '>999%' : `${mag < 10 ? mag.toFixed(1) : Math.round(mag)}%`;
-  return `<span class="delta ${up === upGood ? 'good' : 'bad'}">${up ? '↑' : '↓'} ${text} <span class="delta-vs">vs ${period} (${fmt(prev)})</span></span>`;
-}
-
-function tile(label, value, sub, delta = '') {
-  return `<div class="card tile">
-    <div class="tile-label">${esc(label)}</div>
-    <div class="tile-value-row"><span class="tile-value">${value}</span>${delta}</div>
-    <div class="tile-sub">${sub}</div>
-  </div>`;
-}
-
-function hbarRows(entries, valueFmt, max) {
-  return entries.map(([name, v]) => `
-    <div class="row">
-      <div class="row-head"><span class="row-name">${esc(name)}</span><span class="row-val">${valueFmt(v)}</span></div>
-      <div class="row-track"><div class="row-bar" style="width:${max > 0 ? Math.max(1, (v / max) * 100) : 0}%"></div></div>
-    </div>`).join('');
-}
-
-function listCard(title, entries, valueFmt) {
-  const max = entries.length ? entries[0][1] : 0;
-  return `<div class="card list-card">
-    <div class="card-title">${esc(title)}</div>
-    ${entries.length ? hbarRows(entries, valueFmt, max) : '<div class="empty">No data in range</div>'}
-  </div>`;
-}
-
-function segBar(segments) {
-  const total = segments.reduce((a, s) => a + s.v, 0) || 1;
-  const cells = segments.filter((s) => s.v > 0).map((s) =>
-    `<div style="flex:${Math.max(s.v / total, 0.015)};background:${s.color}"></div>`).join('');
-  return `<div class="segbar">${cells}</div>`;
-}
-
-function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
+function renderPage(C, { start, end, agg, prev, periodDays, generatedAt, error }) {
   const aiLines = agg ? agg.aiAdd + agg.aiDel : 0;
   const humanLines = agg ? agg.humanAdd + agg.humanDel : 0;
   const aiPct = aiLines + humanLines > 0 ? aiLines / (aiLines + humanLines) : 0;
@@ -205,7 +52,7 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
     <section class="hero">
       <div class="card ring-card">
         <div class="ring-wrap">
-          ${ringSvg(aiPct)}
+          ${ringSvg(C, aiPct)}
           <div class="ring-center"><div class="ring-pct">${Math.round(aiPct * 100)}%</div><div class="ring-cap">AI-driven</div></div>
         </div>
         <div class="ring-legend">
@@ -217,19 +64,19 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
       <div class="tiles">
         ${tile('Coding time', fmtTime(agg.totalSeconds),
           `avg ${fmtTime(avgSecs)}/active day${agg.bestDay && agg.bestDay.seconds > 0 ? ` · best ${fmtDayLabel(agg.bestDay.date)} ${fmtTime(agg.bestDay.seconds)}` : ''}`,
-          deltaChip(agg.totalSeconds, prev?.totalSeconds ?? null, true, periodDays, fmtTime))}
+          deltaChip(C, agg.totalSeconds, prev?.totalSeconds ?? null, true, `prev ${periodDays}d`, fmtTime))}
         ${tile('AI cost', fmtMoney(totalCost), costSub || 'no AI activity',
-          deltaChip(totalCost, prevCost, false, periodDays, fmtMoney))}
+          deltaChip(C, totalCost, prevCost, false, `prev ${periodDays}d`, fmtMoney))}
         ${tile('Tokens', compact(totalTok),
           segBar([
             { v: agg.cachedTok, color: C.tokenDark },
             { v: agg.inputTok, color: C.tokenMid },
             { v: agg.outputTok, color: C.tokenLight },
           ]) + `<div class="seg-legend">${dot(C.tokenDark)}cached ${compact(agg.cachedTok)} ${dot(C.tokenMid)}input ${compact(agg.inputTok)} ${dot(C.tokenLight)}output ${compact(agg.outputTok)}</div>`,
-          deltaChip(totalTok, prevTok, false, periodDays, compact))}
+          deltaChip(C, totalTok, prevTok, false, `prev ${periodDays}d`, compact))}
         ${tile('Prompts', `${agg.promptEvents.toLocaleString('en-US')}`,
           `${agg.sessions} sessions · avg ${compact(avgPrompt)} chars`,
-          deltaChip(agg.promptEvents, prev?.promptEvents ?? null, true, periodDays, (v) => v.toLocaleString('en-US')))}
+          deltaChip(C, agg.promptEvents, prev?.promptEvents ?? null, true, `prev ${periodDays}d`, (v) => v.toLocaleString('en-US')))}
       </div>
     </section>
 
@@ -383,7 +230,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   if (url.pathname !== '/') { res.writeHead(404).end('not found'); return; }
 
-  C = resolveTheme(url.searchParams.get('theme'), ENV.THEME); // ?theme= overrides THEME in .env
+  const C = resolveTheme(url.searchParams.get('theme'), ENV.THEME); // ?theme= overrides THEME in .env
 
   const today = todayLocal(TZ);
   let end = parseDateParam(url.searchParams.get('end')) ?? today;
@@ -411,7 +258,7 @@ const server = createServer(async (req, res) => {
     } catch { /* prev unavailable (e.g. outside free-plan history) → n/a */ }
   }
 
-  let html = renderPage({ start, end, agg, prev, periodDays: dates.length, generatedAt, error });
+  let html = renderPage(C, { start, end, agg, prev, periodDays: dates.length, generatedAt, error });
   if (agg && !error) {
     // Daily chart needs the slot's pixel box: 1344 wide card interior; height set
     // by flex — computed as page 1080 minus fixed rows (see CSS heights).
@@ -419,7 +266,7 @@ const server = createServer(async (req, res) => {
     const chartW = 1440 - 56 - 48;            // page pad + card pad (24px sides)
     const chartH = 1080 - 44 - parseInt(C.headerH, 10) - 240 - 286 - 13 - 20 * 4 - 36 - titleRow; // pads, header, hero, bottom, footer, gaps, card pad+title
     html = html.replace('<div id="daily-slot"></div>',
-      `<div id="daily-slot">${dailySvg(agg.days, chartW, chartH)}</div>`);
+      `<div id="daily-slot">${dailySvg(C, agg.days, chartW, chartH)}</div>`);
   }
 
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
