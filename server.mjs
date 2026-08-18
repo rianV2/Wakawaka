@@ -17,28 +17,101 @@ const DATA_DIR = join(ROOT, 'data');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8787;
 const TZ = 'Asia/Jakarta';
 
-// ---------------------------------------------------------------- palette ---
-// Lumina style guide (stitch_refined_light_dashboard_ui/DESIGN.md), chart
-// colors CVD-validated: blue #2563eb = AI series, rose #ba1a1a = human series
-// (the mock's pale error-container fails contrast as a bar fill).
-const C = {
-  pagePlane: '#f7f9fb',   // background
-  surface: '#ffffff',     // surface-container-lowest
-  inkPrimary: '#191c1e',  // on-surface
-  inkSecondary: '#434655',// on-surface-variant
-  inkMuted: '#737686',    // outline
-  grid: '#e6e8ea',        // surface-container-high
-  baseline: '#c3c6d7',    // outline-variant
-  border: '#e2e8f0',
-  ai: '#2563eb',          // primary-container — main data series
-  human: '#ba1a1a',       // error (rose) — human series
-  ringTrack: '#dbe1ff',   // primary-fixed (meter track, not a data mark)
-  blueDark: '#004ac6',    // primary — tint stack: cached
-  blueMid: '#2563eb',     //           tint stack: input
-  blueLight: '#7fa3f0',   //           tint stack: output + hours strip
-  track: '#f1f5f9',       // data-bar background track
-  good: '#006242',        // tertiary (emerald) — positive trend
-  bad: '#ba1a1a',         // error (rose) — negative trend
+// ----------------------------------------------------------------- themes ---
+// Each theme carries colors, type, and shape tokens. Chart series colors are
+// CVD-validated against the theme's own surface (scripts in the dataviz skill).
+// Select with THEME= in .env; see .env.example for options.
+const THEMES = {
+  // Derived from stitch_refined_light_dashboard_ui/DESIGN.md ("Lumina").
+  // Bright blue series on white cards; airy, soft-shadow depth.
+  lumina: {
+    name: 'Lumina',
+    fontBody: '"Geist", system-ui, -apple-system, "Segoe UI", sans-serif',
+    fontMono: '"JetBrains Mono", ui-monospace, monospace',
+    fontUrl: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap',
+    radiusCard: '16px',
+    cardShadow: '0 1px 3px rgba(0,0,0,.05), 0 10px 15px -3px rgba(0,0,0,.03)',
+    titleSize: '28px',
+    titleTracking: '-0.02em',
+    cardTitleSize: '18px',
+    headerH: '48px',
+    barRadius: 2,
+    pagePlane: '#f7f9fb',
+    surface: '#ffffff',
+    inkPrimary: '#191c1e',
+    inkSecondary: '#434655',
+    inkMuted: '#737686',
+    grid: '#e6e8ea',
+    baseline: '#c3c6d7',
+    border: '#e2e8f0',
+    ai: '#2563eb',
+    human: '#ba1a1a',
+    ringTrack: '#dbe1ff',
+    tokenDark: '#004ac6',
+    tokenMid: '#2563eb',
+    tokenLight: '#7fa3f0',
+    track: '#f1f5f9',
+    badgeBg: '#f7f9fb',
+    good: '#006242',
+    bad: '#ba1a1a',
+    humanBase: null,       // Lumina keeps the rose human series
+    ringStroke: 14,
+    barWidthMax: 44,
+    listTitleSize: '18px',
+    listTitleCaps: 'none',
+    listTitleTracking: 'normal',
+    listTitleColor: '#191c1e',
+    rowBarH: '8px',
+  },
+
+  // Derived from ref/stitch_dark_blue/DESIGN.md ("Lumina Blue"). Deep navy
+  // series on tonal grey cards over a white page — depth by tonal layer, no
+  // shadow, no border (as in the reference screen). The guide's #1e40af sits
+  // just under the validator's lightness band as a bar fill, so the series
+  // step is #2249c4 (same hue, passes every gate).
+  meridian: {
+    name: 'Meridian',
+    // IBM Plex: institutional, engineered — a deliberate counterpoint to
+    // Lumina's Geist; Plex Mono keeps figures aligned in the data columns.
+    fontBody: '"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif',
+    fontMono: '"IBM Plex Mono", ui-monospace, monospace',
+    fontUrl: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap',
+    radiusCard: '16px',
+    cardShadow: 'none',
+    titleSize: '40px',
+    titleTracking: '-0.02em',
+    cardTitleSize: '24px',
+    headerH: '62px',
+    barRadius: 8,
+    pagePlane: '#ffffff',   // white page…
+    surface: '#f2f4f6',     // …grey cards (tonal layer, per the reference)
+    inkPrimary: '#0f172a',
+    inkSecondary: '#475569',
+    inkMuted: '#64748b',
+    grid: '#e2e6ea',
+    baseline: '#cbd5e1',
+    border: 'transparent',
+    ai: '#2249c4',
+    human: '#ba1a1a',
+    ringTrack: '#dfe3e8',
+    tokenDark: '#00288e',
+    tokenMid: '#1e40af',
+    tokenLight: '#6b86e0',
+    track: '#dfe3e8',   // one step darker than the grey card so tracks read
+    badgeBg: '#f2f4f6',
+    good: '#004c6e',
+    bad: '#ba1a1a',
+    // Meridian-specific chart character (see the reference screen):
+    humanBase: '#dfe3e8',  // human additions read as a light grey plinth
+    ringStroke: 12,
+    barWidthMax: 96,       // wide, slab-like columns
+    // list cards use small uppercase labels, not headings (per the reference)
+    listTitleSize: '13px',
+    listTitleCaps: 'uppercase',
+    listTitleTracking: '.08em',
+    listTitleColor: '#475569',
+    rowBarH: '3px',   // hairline progress bars, per the reference
+  },
 };
 
 // ------------------------------------------------------------------- env ----
@@ -53,6 +126,14 @@ function loadEnv() {
   return env;
 }
 const ENV = loadEnv();
+
+// Active theme: THEME in .env, overridable per-request with ?theme=
+const DEFAULT_THEME = 'lumina';
+function pickTheme(name) {
+  const key = String(name ?? '').trim().toLowerCase();
+  return THEMES[key] ?? THEMES[String(ENV.THEME ?? '').trim().toLowerCase()] ?? THEMES[DEFAULT_THEME];
+}
+let C = pickTheme(); // set per-request; charts read the active theme
 
 // ------------------------------------------------------------------ dates ---
 const todayLocal = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
@@ -198,7 +279,7 @@ function niceCeil(v) {
 }
 
 // ------------------------------------------------------------------ SVG -----
-function ringSvg(pct, size = 148, stroke = 14) {
+function ringSvg(pct, size = 148, stroke = C.ringStroke) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const filled = Math.max(0, Math.min(1, pct)) * c;
@@ -213,18 +294,19 @@ function ringSvg(pct, size = 148, stroke = 14) {
 
 // Stacked AI/human additions per day + aligned coding-hours strip, shared x.
 function dailySvg(days, width, height) {
-  const GUTTER = 52, PAD_R = 12, TOP = 14;
+  const GUTTER = 52, PAD_R = 12, TOP = 20; // TOP leaves room for the value label
   const plotW = width - GUTTER - PAD_R;
   const hoursH = 64, dateH = 22, gapPanels = 30, hoursTitleH = 16;
   const mainH = height - TOP - hoursH - dateH - gapPanels - hoursTitleH;
   const band = plotW / days.length;
-  const barW = Math.min(44, band * 0.55);
+  const barW = Math.min(C.barWidthMax, band * (C.humanBase ? 0.78 : 0.55));
 
-  const maxLines = niceCeil(Math.max(1, ...days.map((d) => d.aiAdd + d.humanAdd)));
+  // 8% headroom so the tallest bar's value label never collides with the top
+  const maxLines = niceCeil(Math.max(1, ...days.map((d) => d.aiAdd + d.humanAdd)) * 1.08);
   const maxHours = niceCeil(Math.max(0.5, ...days.map((d) => d.seconds / 3600)));
   const dense = days.length > 10;
 
-  let s = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="Geist,system-ui,-apple-system,'Segoe UI',sans-serif">`;
+  let s = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${C.fontBody}">`;
 
   // gridlines + ticks (main panel)
   const ticks = 4;
@@ -256,17 +338,23 @@ function dailySvg(days, width, height) {
     const humanH = (d.humanAdd / maxLines) * mainH;
     const aiH = (d.aiAdd / maxLines) * mainH;
     const baseY = TOP + mainH;
-    if (humanH > 0.5) {
-      s += `<rect x="${x}" y="${baseY - humanH}" width="${barW}" height="${humanH}" fill="${C.human}"/>`;
+    // Meridian renders human additions as a light grey plinth with a visible
+    // minimum, the way the reference screen does; Lumina keeps the rose series.
+    const humanFill = C.humanBase ?? C.human;
+    const humanDrawn = C.humanBase ? Math.max(humanH, 10) : humanH;
+    if (humanDrawn > 0.5 && (d.humanAdd > 0 || C.humanBase)) {
+      s += `<rect x="${x}" y="${baseY - humanDrawn}" width="${barW}" height="${humanDrawn}" fill="${humanFill}"/>`;
     }
     if (aiH > 0.5) {
-      const y = baseY - humanH - aiH;
-      s += `<rect x="${x}" y="${y}" width="${barW}" height="${aiH}" rx="2" fill="${C.ai}"/>`;
-      s += `<rect x="${x}" y="${y + Math.min(2, aiH)}" width="${barW}" height="${Math.max(0, aiH - Math.min(2, aiH))}" fill="${C.ai}"/>`;
+      const y = baseY - humanDrawn - aiH;
+      // cap the radius at a third of the bar so short bars don't read as pills
+      const r = Math.min(C.barRadius, aiH / 3, barW / 2);
+      s += `<rect x="${x}" y="${y}" width="${barW}" height="${aiH}" rx="${r}" fill="${C.ai}"/>`;
+      s += `<rect x="${x}" y="${y + r}" width="${barW}" height="${Math.max(0, aiH - r)}" fill="${C.ai}"/>`;
     }
     // value label on every bar
     if (!d.noData) {
-      const y = baseY - humanH - aiH - 7;
+      const y = baseY - humanDrawn - aiH - 7;
       s += `<text x="${cx}" y="${y}" text-anchor="middle" font-size="12" font-weight="500" fill="${C.inkSecondary}">${compact(total)}</text>`;
     } else {
       s += `<text x="${cx}" y="${baseY - 6}" text-anchor="middle" font-size="10" fill="${C.inkMuted}">·</text>`;
@@ -275,7 +363,9 @@ function dailySvg(days, width, height) {
     // --- hours strip
     const hh = ((d.seconds / 3600) / maxHours) * hoursPlotH;
     if (hh > 0.5) {
-      s += `<rect x="${x}" y="${hoursTop + hoursH - hh}" width="${barW}" height="${hh}" rx="2" fill="${C.blueLight}"/>`;
+      const rH = Math.min(C.barRadius, hh / 3, barW / 2);
+      s += `<rect x="${x}" y="${hoursTop + hoursH - hh}" width="${barW}" height="${hh}" rx="${rH}" fill="${C.tokenLight}"/>`;
+      s += `<rect x="${x}" y="${hoursTop + hoursH - hh + rH}" width="${barW}" height="${Math.max(0, hh - rH)}" fill="${C.tokenLight}"/>`;
     }
     if (d.seconds > 0) {
       const label = dense ? `${+(d.seconds / 3600).toFixed(1)}h` : fmtTime(d.seconds);
@@ -384,10 +474,10 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
           deltaChip(totalCost, prevCost, false, periodDays, fmtMoney))}
         ${tile('Tokens', compact(totalTok),
           segBar([
-            { v: agg.cachedTok, color: C.blueDark },
-            { v: agg.inputTok, color: C.blueMid },
-            { v: agg.outputTok, color: C.blueLight },
-          ]) + `<div class="seg-legend">${dot(C.blueDark)}cached ${compact(agg.cachedTok)} ${dot(C.blueMid)}input ${compact(agg.inputTok)} ${dot(C.blueLight)}output ${compact(agg.outputTok)}</div>`,
+            { v: agg.cachedTok, color: C.tokenDark },
+            { v: agg.inputTok, color: C.tokenMid },
+            { v: agg.outputTok, color: C.tokenLight },
+          ]) + `<div class="seg-legend">${dot(C.tokenDark)}cached ${compact(agg.cachedTok)} ${dot(C.tokenMid)}input ${compact(agg.inputTok)} ${dot(C.tokenLight)}output ${compact(agg.outputTok)}</div>`,
           deltaChip(totalTok, prevTok, false, periodDays, compact))}
         ${tile('Prompts', `${agg.promptEvents.toLocaleString('en-US')}`,
           `${agg.sessions} sessions · avg ${compact(avgPrompt)} chars`,
@@ -400,7 +490,7 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
         <div class="card-title">AI vs human line additions by day</div>
         <div class="chart-legend">
           <span>${dot(C.ai)}AI additions</span>
-          <span>${dot(C.human)}Human additions</span>
+          <span>${dot(C.humanBase ?? C.human)}Human additions</span>
         </div>
       </div>
       <div id="daily-slot"></div>
@@ -423,16 +513,16 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
 <html lang="en"><head><meta charset="utf-8"><title>Wakawaka — Productivity Report</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="${C.fontUrl}" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
   body {
     background: ${C.pagePlane};
     color: ${C.inkPrimary};
-    font-family: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: ${C.fontBody};
   }
-  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; }
+  .mono { font-family: ${C.fontMono}; font-weight: 500; }
   /* Fixed 1440×1080 canvas (the screenshot frame), scaled to fit the viewport.
      At exactly 1440×1080 the scale is 1 — pixel-identical for hermes. */
   .page {
@@ -441,15 +531,15 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
     display: flex; flex-direction: column; padding: 22px 28px; gap: 20px;
   }
   .card {
-    background: ${C.surface}; border: 1px solid ${C.border}; border-radius: 16px;
-    box-shadow: 0 1px 3px rgba(0,0,0,.05), 0 10px 15px -3px rgba(0,0,0,.03);
+    background: ${C.surface}; border: 1px solid ${C.border}; border-radius: ${C.radiusCard};
+    box-shadow: ${C.cardShadow};
     padding: 18px 24px;
   }
-  header { display: flex; align-items: center; justify-content: space-between; height: 48px; flex: none; }
-  .h-title { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  header { display: flex; align-items: center; justify-content: space-between; height: ${C.headerH}; flex: none; }
+  .h-title { font-size: ${C.titleSize}; font-weight: 700; letter-spacing: ${C.titleTracking}; line-height: 1.1; }
   .h-sub { font-size: 13px; color: ${C.inkSecondary}; margin-top: 3px; }
   .h-badge {
-    background: #f8fafc; border: 1px solid ${C.border}; border-radius: 999px;
+    background: ${C.badgeBg}; border: 1px solid ${C.border}; border-radius: 999px;
     padding: 8px 16px; font-size: 14px; color: ${C.inkSecondary};
   }
   .h-badge b { color: ${C.inkPrimary}; font-weight: 650; }
@@ -462,12 +552,12 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
   .ring-cap { font-size: 11px; color: ${C.inkMuted}; }
   .ring-legend { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .legend-row { display: flex; align-items: center; gap: 7px; font-size: 13px; color: ${C.inkSecondary}; white-space: nowrap; }
-  .legend-val { margin-left: auto; color: ${C.inkPrimary}; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; font-size: 12.5px; }
+  .legend-val { margin-left: auto; color: ${C.inkPrimary}; font-family: ${C.fontMono}; font-weight: 500; font-size: 12.5px; }
   .legend-note { font-size: 11px; color: ${C.inkMuted}; margin-top: 2px; }
 
   .tiles { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
   .tile { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 24px; min-height: 0; }
-  .tile-label { font-size: 12px; font-weight: 500; color: ${C.inkMuted}; letter-spacing: .05em; text-transform: uppercase; }
+  .tile-label { font-size: 12px; font-weight: 600; color: ${C.inkSecondary}; letter-spacing: .08em; text-transform: uppercase; }
   .tile-value-row { display: flex; align-items: baseline; gap: 10px; }
   .tile-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
   .delta { font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -477,12 +567,16 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
   .delta-vs { color: ${C.inkMuted}; font-weight: 500; }
   .tile-sub { font-size: 12px; color: ${C.inkSecondary}; }
   .segbar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin: 5px 0 4px; }
-  .seg-legend { font-size: 11px; color: ${C.inkSecondary}; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; }
+  .seg-legend { font-size: 11px; color: ${C.inkSecondary}; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-family: ${C.fontMono}; font-weight: 500; }
 
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; flex: none; }
 
   .daily-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .card-title { font-size: 18px; font-weight: 600; line-height: 24px; }
+  .card-title { font-size: ${C.cardTitleSize}; font-weight: 600; line-height: 1.25; }
+  .list-card .card-title {
+    font-size: ${C.listTitleSize}; text-transform: ${C.listTitleCaps};
+    letter-spacing: ${C.listTitleTracking}; color: ${C.listTitleColor};
+  }
   .card-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
   .chart-legend { display: flex; gap: 16px; font-size: 13px; color: ${C.inkSecondary}; }
   .chart-legend span { display: inline-flex; align-items: center; gap: 4px; }
@@ -494,9 +588,9 @@ function renderPage({ start, end, agg, prev, periodDays, generatedAt, error }) {
   .row { display: flex; flex-direction: column; gap: 4px; }
   .row-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
   .row-name { color: ${C.inkPrimary}; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 10px; }
-  .row-val { color: ${C.inkSecondary}; white-space: nowrap; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; font-size: 12px; }
-  .row-track { height: 8px; background: ${C.track}; border-radius: 999px; }
-  .row-bar { height: 8px; background: ${C.ai}; border-radius: 999px; }
+  .row-val { color: ${C.inkSecondary}; white-space: nowrap; font-family: ${C.fontMono}; font-weight: 500; font-size: 12px; }
+  .row-track { height: ${C.rowBarH}; background: ${C.track}; border-radius: 999px; }
+  .row-bar { height: ${C.rowBarH}; background: ${C.ai}; border-radius: 999px; }
   .empty { font-size: 13px; color: ${C.inkMuted}; padding: 12px 0; }
 
   footer { display: flex; justify-content: space-between; font-size: 11px; color: ${C.inkMuted}; flex: none; }
@@ -541,6 +635,8 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
   if (url.pathname !== '/') { res.writeHead(404).end('not found'); return; }
 
+  C = pickTheme(url.searchParams.get('theme')); // ?theme= overrides THEME in .env
+
   const today = todayLocal();
   let end = parseDateParam(url.searchParams.get('end')) ?? today;
   let start = parseDateParam(url.searchParams.get('start')) ?? addDays(end, -6);
@@ -572,8 +668,9 @@ const server = createServer(async (req, res) => {
   if (agg && !error) {
     // Daily chart needs the slot's pixel box: 1344 wide card interior; height set
     // by flex — computed as page 1080 minus fixed rows (see CSS heights).
+    const titleRow = Math.max(28, parseInt(C.cardTitleSize, 10) + 10); // card title + margin
     const chartW = 1440 - 56 - 48;            // page pad + card pad (24px sides)
-    const chartH = 1080 - 44 - 48 - 240 - 286 - 13 - 20 * 4 - 36 - 28; // pads, header, hero, bottom, footer, gaps, card pad+title
+    const chartH = 1080 - 44 - parseInt(C.headerH, 10) - 240 - 286 - 13 - 20 * 4 - 36 - titleRow; // pads, header, hero, bottom, footer, gaps, card pad+title
     html = html.replace('<div id="daily-slot"></div>',
       `<div id="daily-slot">${dailySvg(agg.days, chartW, chartH)}</div>`);
   }

@@ -7,7 +7,11 @@ languages, and AI model costs.
 
 Zero dependencies — plain Node ≥ 18.
 
-![Wakawaka dashboard](assets/screenshot.png)
+![Wakawaka dashboard — lumina theme](assets/screenshot.png)
+
+<sub>Above: `lumina` theme. Below: `meridian`.</sub>
+
+![Wakawaka dashboard — meridian theme](assets/screenshot-meridian.png)
 
 ## Run
 
@@ -19,7 +23,23 @@ node server.mjs
 - `start` / `end` — dates or datetimes (`YYYY-MM-DD[Thh:mm]`, datetimes truncate
   to dates; WakaTime summaries are per-day). Defaults: last 7 days, timezone
   Asia/Jakarta. Free-plan API history is limited to ~2 weeks.
+- `theme` — overrides `THEME` from `.env` for one request (see below).
 - Needs `WAKATIME_API_KEY` in `.env`.
+
+## Themes
+
+Set `THEME=` in `.env`, or append `?theme=` to the URL for a one-off render.
+Unknown values fall back to `lumina`.
+
+| Theme | Look |
+|---|---|
+| `lumina` (default) | Geist + JetBrains Mono. Bright blue series on white cards over a soft grey page, soft ambient shadows, rose human series. |
+| `meridian` | IBM Plex Sans + Plex Mono. Deep navy series on tonal grey cards over a white page, no shadows or borders, wide slab columns with a grey human plinth, 40px display heading. |
+
+Each theme is one object in `THEMES` at the top of [server.mjs](server.mjs) —
+colors, fonts, radii, and chart character (bar width, ring stroke, bar radius).
+Series colors are validated for colorblind-safety and contrast against that
+theme's own surface, so add a theme by copying an entry and re-validating.
 
 ## Data cache
 
