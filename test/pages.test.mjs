@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PAGES, findPage } from '../src/pages/index.mjs';
+import { renderShell } from '../src/lib/shell.mjs';
+import lumina from '../src/themes/lumina.mjs';
 
 test('every page module satisfies the contract', () => {
   assert.ok(PAGES.length >= 1);
@@ -27,4 +29,38 @@ test('the dashboard declares its documented params', () => {
   for (const expected of ['start', 'end', 'theme']) {
     assert.ok(names.includes(expected), `dashboard must document ?${expected}`);
   }
+});
+
+// The baseline byte-comparison only ever renders a successful load, so the
+// error branch is structurally outside its reach — it needs its own test.
+test('the dashboard renders its error card when the data load fails', async () => {
+  const html = await findPage('/').render({
+    query: new URLSearchParams('start=2026-08-05&end=2026-08-11'),
+    body: null,
+    // No API key and a data dir that cannot exist, so loading must fail.
+    ctx: { C: lumina, tz: 'Asia/Jakarta', env: {}, rootDir: '/nonexistent-wakawaka-root' },
+  });
+
+  assert.ok(html.includes('class="card error-card"'), 'error path renders the error card');
+  // The dashboard's own wording, not the shared kit's generic default.
+  assert.ok(html.includes('Couldn\u2019t load WakaTime data'));
+  assert.ok(!html.includes('Couldn\u2019t load data'), 'must not fall back to the generic title');
+  // A failed load must still produce a whole page, not a bare fragment.
+  assert.ok(html.startsWith('<!doctype html>') && html.trimEnd().endsWith('</html>'));
+  assert.ok(!html.includes('id="daily-slot"'), 'no chart when there is no data');
+});
+
+test('an unfilled css slot leaves no trace in the sheet', () => {
+  const NUL = String.fromCharCode(0);
+  const shell = (cssSlots) => renderShell({
+    C: lumina, title: 'T', cssSlots, body: 'B', footerLeft: 'L', footerRight: 'R',
+  });
+  // A slot passed as '' must behave exactly like one that was never passed.
+  assert.equal(shell({ afterHeader: '' }), shell({}));
+  // The empty-slot marker must never survive into the served CSS.
+  for (const html of [shell({}), shell({ afterHeader: '' }), shell({ afterHeader: '  .x{}' })]) {
+    assert.ok(!html.includes(NUL), 'no sentinel byte may reach the output');
+    assert.ok(!html.includes('\n\n\n'), 'no stray blank lines from erased slots');
+  }
+  assert.ok(shell({ afterHeader: '  .x{}' }).includes('  .x{}'), 'a filled slot still lands');
 });
