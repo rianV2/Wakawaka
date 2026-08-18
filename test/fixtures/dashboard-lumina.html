@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wakawaka — Productivity Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #f7f9fb;
+    color: #191c1e;
+    font-family: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; }
+  /* Fixed 1440×1080 canvas (the screenshot frame), scaled to fit the viewport.
+     At exactly 1440×1080 the scale is 1 — pixel-identical for hermes. */
+  .page {
+    position: absolute; left: 0; top: 0; width: 1440px; height: 1080px;
+    transform-origin: top left;
+    display: flex; flex-direction: column; padding: 22px 28px; gap: 20px;
+  }
+  .card {
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.05), 0 10px 15px -3px rgba(0,0,0,.03);
+    padding: 18px 24px;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; height: 48px; flex: none; }
+  .h-title { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .h-sub { font-size: 13px; color: #434655; margin-top: 3px; }
+  .h-badge {
+    background: #f7f9fb; border: 1px solid #e2e8f0; border-radius: 999px;
+    padding: 8px 16px; font-size: 14px; color: #434655;
+  }
+  .h-badge b { color: #191c1e; font-weight: 650; }
+
+  .hero { display: grid; grid-template-columns: 330px 1fr; gap: 20px; height: 240px; flex: none; }
+  .ring-card { display: flex; align-items: center; gap: 20px; }
+  .ring-wrap { position: relative; width: 148px; height: 148px; flex: none; }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring-pct { font-size: 36px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .ring-cap { font-size: 11px; color: #737686; }
+  .ring-legend { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .legend-row { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #434655; white-space: nowrap; }
+  .legend-val { margin-left: auto; color: #191c1e; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; font-size: 12.5px; }
+  .legend-note { font-size: 11px; color: #737686; margin-top: 2px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .tile { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 24px; min-height: 0; }
+  .tile-label { font-size: 12px; font-weight: 600; color: #434655; letter-spacing: .08em; text-transform: uppercase; }
+  .tile-value-row { display: flex; align-items: baseline; gap: 10px; }
+  .tile-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .delta { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .delta.good { color: #006242; }
+  .delta.bad { color: #ba1a1a; }
+  .delta.neutral { color: #737686; font-weight: 500; }
+  .delta-vs { color: #737686; font-weight: 500; }
+  .tile-sub { font-size: 12px; color: #434655; }
+  .segbar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin: 5px 0 4px; }
+  .seg-legend { font-size: 11px; color: #434655; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; }
+
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; flex: none; }
+
+  .daily-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .card-title { font-size: 18px; font-weight: 600; line-height: 1.25; }
+  .list-card .card-title {
+    font-size: 18px; text-transform: none;
+    letter-spacing: normal; color: #191c1e;
+  }
+  .card-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .chart-legend { display: flex; gap: 16px; font-size: 13px; color: #434655; }
+  .chart-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  #daily-slot { flex: 1; min-height: 0; }
+
+  .bottom { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; height: 286px; flex: none; }
+  .list-card { display: flex; flex-direction: column; gap: 9px; overflow: hidden; }
+  .list-card .card-title { margin-bottom: 2px; }
+  .row { display: flex; flex-direction: column; gap: 4px; }
+  .row-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+  .row-name { color: #191c1e; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 10px; }
+  .row-val { color: #434655; white-space: nowrap; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; font-size: 12px; }
+  .row-track { height: 8px; background: #f1f5f9; border-radius: 999px; }
+  .row-bar { height: 8px; background: #2563eb; border-radius: 999px; }
+  .empty { font-size: 13px; color: #737686; padding: 12px 0; }
+
+  footer { display: flex; justify-content: space-between; font-size: 11px; color: #737686; flex: none; }
+
+  .error-card { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .error-title { font-size: 20px; font-weight: 700; }
+  .error-msg { font-size: 13px; color: #434655; max-width: 700px; text-align: center; }
+</style></head>
+<body>
+  <div class="page">
+    <header>
+      <div>
+        <div class="h-title">Productivity Report</div>
+        <div class="h-sub">Aug 5 – Aug 11, 2026 · Asia/Jakarta</div>
+      </div>
+      <div class="h-badge"><b>20h 57m</b> coding · <b>7</b> active days</div>
+    </header>
+    
+    <section class="hero">
+      <div class="card ring-card">
+        <div class="ring-wrap">
+          <svg width="148" height="148" viewBox="0 0 148 148">
+    <circle cx="74" cy="74" r="67" fill="none" stroke="#dbe1ff" stroke-width="14"/>
+    <circle cx="74" cy="74" r="67" fill="none" stroke="#2563eb" stroke-width="14"
+      stroke-linecap="round" stroke-dasharray="417.3275280581076 3.6458875229246814"
+      transform="rotate(-90 74 74)"/>
+  </svg>
+          <div class="ring-center"><div class="ring-pct">99%</div><div class="ring-cap">AI-driven</div></div>
+        </div>
+        <div class="ring-legend">
+          <div class="legend-row"><span class="dot" style="background:#2563eb"></span><span class="legend-name">AI lines</span><span class="legend-val">16.5K</span></div>
+          <div class="legend-row"><span class="dot" style="background:#ba1a1a"></span><span class="legend-name">Human lines</span><span class="legend-val">144</span></div>
+          <div class="legend-note">of 16.6K line changes</div>
+        </div>
+      </div>
+      <div class="tiles">
+        <div class="card tile">
+    <div class="tile-label">Coding time</div>
+    <div class="tile-value-row"><span class="tile-value">20h 57m</span><span class="delta good">↑ 61% <span class="delta-vs">vs prev 7d (12h 59m)</span></span></div>
+    <div class="tile-sub">avg 3h 0m/active day · best Aug 11 7h 27m</div>
+  </div>
+        <div class="card tile">
+    <div class="tile-label">AI cost</div>
+    <div class="tile-value-row"><span class="tile-value">$365</span><span class="delta good">↓ 43% <span class="delta-vs">vs prev 7d ($643)</span></span></div>
+    <div class="tile-sub">Opus $353 · Sonnet $8.25 · Claude-Code $1.96</div>
+  </div>
+        <div class="card tile">
+    <div class="tile-label">Tokens</div>
+    <div class="tile-value-row"><span class="tile-value">474.6M</span><span class="delta bad">↑ 270% <span class="delta-vs">vs prev 7d (128.3M)</span></span></div>
+    <div class="tile-sub"><div class="segbar"><div style="flex:0.942282202983999;background:#004ac6"></div><div style="flex:0.055752869878720794;background:#2563eb"></div><div style="flex:0.015;background:#7fa3f0"></div></div><div class="seg-legend"><span class="dot" style="background:#004ac6"></span>cached 447.2M <span class="dot" style="background:#2563eb"></span>input 26.5M <span class="dot" style="background:#7fa3f0"></span>output 932.6K</div></div>
+  </div>
+        <div class="card tile">
+    <div class="tile-label">Prompts</div>
+    <div class="tile-value-row"><span class="tile-value">219</span><span class="delta good">↑ 65% <span class="delta-vs">vs prev 7d (133)</span></span></div>
+    <div class="tile-sub">26 sessions · avg 2.4K chars</div>
+  </div>
+      </div>
+    </section>
+
+    <section class="card daily-card">
+      <div class="card-title-row">
+        <div class="card-title">AI vs human line additions by day</div>
+        <div class="chart-legend">
+          <span><span class="dot" style="background:#2563eb"></span>AI additions</span>
+          <span><span class="dot" style="background:#ba1a1a"></span>Human additions</span>
+        </div>
+      </div>
+      <div id="daily-slot"><svg width="1336" height="305" viewBox="0 0 1336 305" font-family=""Geist", system-ui, -apple-system, "Segoe UI", sans-serif"><line x1="52" y1="173" x2="1324" y2="173" stroke="#c3c6d7" stroke-width="1"/><text x="44" y="177" text-anchor="end" font-size="12" fill="#737686">0</text><line x1="52" y1="134.75" x2="1324" y2="134.75" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="138.75" text-anchor="end" font-size="12" fill="#737686">2K</text><line x1="52" y1="96.5" x2="1324" y2="96.5" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="100.5" text-anchor="end" font-size="12" fill="#737686">4K</text><line x1="52" y1="58.25" x2="1324" y2="58.25" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="62.25" text-anchor="end" font-size="12" fill="#737686">6K</text><line x1="52" y1="20" x2="1324" y2="20" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="24" text-anchor="end" font-size="12" fill="#737686">8K</text><text x="52" y="205" font-size="11" font-weight="600" fill="#737686" letter-spacing=".04em">CODING HOURS PER DAY</text><line x1="52" y1="283" x2="1324" y2="283" stroke="#c3c6d7" stroke-width="1"/><text x="44" y="287" text-anchor="end" font-size="12" fill="#737686">0h</text><line x1="52" y1="259" x2="1324" y2="259" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="263" text-anchor="end" font-size="12" fill="#737686">4h</text><line x1="52" y1="235" x2="1324" y2="235" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="239" text-anchor="end" font-size="12" fill="#737686">8h</text><rect x="120.85714285714286" y="143.796125" width="44" height="29.165625" rx="2" fill="#2563eb"/><rect x="120.85714285714286" y="145.796125" width="44" height="27.165625" fill="#2563eb"/><text x="142.85714285714286" y="136.796125" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">1.5K</text><rect x="120.85714285714286" y="272.8386233333333" width="44" height="10.161376666666666" rx="2" fill="#7fa3f0"/><rect x="120.85714285714286" y="274.8386233333333" width="44" height="8.161376666666666" fill="#7fa3f0"/><text x="142.85714285714286" y="267.8386233333333" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">1h 42m</text><text x="142.85714285714286" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 5</text><rect x="302.57142857142856" y="166.631375" width="44" height="6.3495" rx="2" fill="#2563eb"/><rect x="302.57142857142856" y="168.631375" width="44" height="4.3495" fill="#2563eb"/><text x="324.57142857142856" y="159.631375" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">333</text><rect x="302.57142857142856" y="281.1095466666667" width="44" height="1.8904533333333333" rx="0.6301511111111111" fill="#7fa3f0"/><rect x="302.57142857142856" y="281.7396977777778" width="44" height="1.2603022222222222" fill="#7fa3f0"/><text x="324.57142857142856" y="276.1095466666667" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">19m</text><text x="324.57142857142856" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 6</text><rect x="484.28571428571433" y="171.297875" width="44" height="1.7021249999999999" rx="0.567375" fill="#2563eb"/><rect x="484.28571428571433" y="171.86525" width="44" height="1.13475" fill="#2563eb"/><text x="506.28571428571433" y="164.297875" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">89</text><rect x="484.28571428571433" y="281.42943833333334" width="44" height="1.5705616666666666" rx="0.5235205555555555" fill="#7fa3f0"/><rect x="484.28571428571433" y="281.9529588888889" width="44" height="1.047041111111111" fill="#7fa3f0"/><text x="506.28571428571433" y="276.42943833333334" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">16m</text><text x="506.28571428571433" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 7</text><rect x="666" y="171.833375" width="44" height="1.166625" fill="#ba1a1a"/><rect x="666" y="119.69862499999999" width="44" height="52.13475" rx="2" fill="#2563eb"/><rect x="666" y="121.69862499999999" width="44" height="50.13475" fill="#2563eb"/><text x="688" y="112.69862499999999" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">2.8K</text><rect x="666" y="268.36881" width="44" height="14.63119" rx="2" fill="#7fa3f0"/><rect x="666" y="270.36881" width="44" height="12.63119" fill="#7fa3f0"/><text x="688" y="263.36881" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">2h 26m</text><text x="688" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 8</text><rect x="847.7142857142858" y="146.95175" width="44" height="26.029125" rx="2" fill="#2563eb"/><rect x="847.7142857142858" y="148.95175" width="44" height="24.029125" fill="#2563eb"/><text x="869.7142857142858" y="139.95175" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">1.4K</text><rect x="847.7142857142858" y="272.13339" width="44" height="10.866610000000001" rx="2" fill="#7fa3f0"/><rect x="847.7142857142858" y="274.13339" width="44" height="8.866610000000001" fill="#7fa3f0"/><text x="869.7142857142858" y="267.13339" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">1h 49m</text><text x="869.7142857142858" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 9</text><rect x="1029.4285714285716" y="88.754375" width="44" height="84.207375" rx="2" fill="#2563eb"/><rect x="1029.4285714285716" y="90.754375" width="44" height="82.207375" fill="#2563eb"/><text x="1051.4285714285716" y="81.754375" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">4.4K</text><rect x="1029.4285714285716" y="241.09922833333331" width="44" height="41.90077166666667" rx="2" fill="#7fa3f0"/><rect x="1029.4285714285716" y="243.09922833333331" width="44" height="39.90077166666667" fill="#7fa3f0"/><text x="1051.4285714285716" y="236.09922833333331" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">6h 59m</text><text x="1051.4285714285716" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 10</text><rect x="1211.142857142857" y="63.20337500000001" width="44" height="109.643625" rx="2" fill="#2563eb"/><rect x="1211.142857142857" y="65.20337500000001" width="44" height="107.643625" fill="#2563eb"/><text x="1233.142857142857" y="56.20337500000001" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">5.7K</text><rect x="1211.142857142857" y="238.31315166666667" width="44" height="44.68684833333334" rx="2" fill="#7fa3f0"/><rect x="1211.142857142857" y="240.31315166666667" width="44" height="42.68684833333334" fill="#7fa3f0"/><text x="1233.142857142857" y="233.31315166666667" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">7h 27m</text><text x="1233.142857142857" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 11</text></svg></div>
+    </section>
+
+    <section class="bottom">
+      <div class="card list-card">
+    <div class="card-title">Top projects</div>
+    
+    <div class="row">
+      <div class="row-head"><span class="row-name">aturix-hr-langgraph</span><span class="row-val">14h 12m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:100%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">notification-v2</span><span class="row-val">4h 46m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:33.53905171439156%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">playe2e</span><span class="row-val">36m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:4.265301835175707%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">recommendation</span><span class="row-val">27m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:3.214812302417678%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">payment-v2</span><span class="row-val">12m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:1.4126600561064355%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">aturix-hr-server</span><span class="row-val">11m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:1.2934016062041778%"></div></div>
+    </div>
+  </div>
+      <div class="card list-card">
+    <div class="card-title">Top languages</div>
+    
+    <div class="row">
+      <div class="row-head"><span class="row-name">Markdown</span><span class="row-val">8h 27m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:100%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">Python</span><span class="row-val">3h 14m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:38.28645720858635%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">HTML</span><span class="row-val">2h 59m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:35.256090203306414%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">Other</span><span class="row-val">1h 32m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:18.16257994962581%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">YAML</span><span class="row-val">1h 15m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:14.893965945049557%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">Rust</span><span class="row-val">47m</span></div>
+      <div class="row-track"><div class="row-bar" style="width:9.292839827611115%"></div></div>
+    </div>
+  </div>
+      <div class="card list-card">
+        <div class="card-title">AI models</div>
+        
+          <div class="row">
+            <div class="row-head"><span class="row-name">Opus</span><span class="row-val">15.3K lines · $353</span></div>
+            <div class="row-track"><div class="row-bar" style="width:100%"></div></div>
+          </div>
+          <div class="row">
+            <div class="row-head"><span class="row-name">Sonnet</span><span class="row-val">851 lines · $8.25</span></div>
+            <div class="row-track"><div class="row-bar" style="width:2.335112700894703%"></div></div>
+          </div>
+          <div class="row">
+            <div class="row-head"><span class="row-name">Claude-Code</span><span class="row-val">0 lines · $1.96</span></div>
+            <div class="row-track"><div class="row-bar" style="width:1%"></div></div>
+          </div>
+          <div class="row">
+            <div class="row-head"><span class="row-name">Haiku</span><span class="row-val">299 lines · $1.40</span></div>
+            <div class="row-track"><div class="row-bar" style="width:1%"></div></div>
+          </div>
+      </div>
+    </section>
+    <footer>
+      <span>Wakawaka · data from WakaTime API</span>
+      <span>generated Aug 18, 2026, 6:05 PM WIB</span>
+    </footer>
+  </div>
+  <script>
+    (function () {
+      var page = document.querySelector('.page');
+      function fit() {
+        var w = Math.max(1, page.offsetWidth), h = Math.max(1, page.offsetHeight);
+        var s = Math.min(innerWidth / w, innerHeight / h);
+        page.style.transform = 'scale(' + s + ')';
+        page.style.left = Math.max(0, (innerWidth - w * s) / 2) + 'px';
+        page.style.top = Math.max(0, (innerHeight - h * s) / 2) + 'px';
+      }
+      fit();
+      addEventListener('resize', fit);
+    })();
+  </script>
+</body></html>

@@ -1,18 +1,17 @@
 // test/baseline.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { startServer, fetchText } from './helpers.mjs';
 
-const BASE = '/tmp/wakawaka-baseline';
+// Tracked fixtures, so `git clone && make test` is the whole setup. Resolved
+// relative to this file rather than cwd, so the suite runs from anywhere.
+const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
 for (const theme of ['lumina', 'meridian']) {
   test(`dashboard renders identically to baseline (${theme})`, async () => {
-    const file = `${BASE}/${theme}.html`;
-    if (!existsSync(file)) {
-      assert.fail(`missing baseline ${file} — run Task 1 Step 1 first`);
-    }
-    const expected = readFileSync(file, 'utf8');
+    const expected = readFileSync(`${FIXTURES}dashboard-${theme}.html`, 'utf8');
     const srv = await startServer();
     try {
       const { status, text } = await fetchText(
