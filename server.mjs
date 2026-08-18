@@ -5,19 +5,19 @@
 //   node server.mjs
 //   open http://localhost:8787/?start=2026-08-05&end=2026-08-11
 //
-// Data: per-day WakaTime summaries cached as data/YYYY-MM-DD.json.
+// Data: per-day WakaTime summaries cached as data/wakatime/YYYY-MM-DD.json.
 
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveTheme, themeNames } from './src/themes/index.mjs';
 import { loadEnv } from './src/lib/env.mjs';
 import { todayLocal, parseDateParam, addDays, datesBetween, fmtDayLabel, fmtRange, nowStamp } from './src/lib/dates.mjs';
 import { esc, compact, fmtTime, fmtMoney, niceCeil } from './src/lib/format.mjs';
+import { loadDays, aggregate } from './src/lib/wakatime.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = join(ROOT, 'data');
+const DATA_DIR = join(ROOT, 'data', 'wakatime');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8787;
 const TZ = 'Asia/Jakarta';
 
@@ -25,96 +25,6 @@ const ENV = loadEnv(join(ROOT, '.env'));
 
 // Active theme: THEME in .env, overridable per-request with ?theme=
 let C = resolveTheme(null, ENV.THEME); // set per-request; charts read the active theme
-
-// ------------------------------------------------------------------ data ----
-async function fetchSummaries(start, end) {
-  const key = ENV.WAKATIME_API_KEY;
-  if (!key) throw new Error('WAKATIME_API_KEY missing from .env');
-  const url = `https://api.wakatime.com/api/v1/users/current/summaries?start=${start}&end=${end}`;
-  const res = await fetch(url, {
-    headers: { Authorization: 'Basic ' + Buffer.from(key + ':').toString('base64') },
-  });
-  if (!res.ok) throw new Error(`WakaTime API ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return (await res.json()).data ?? [];
-}
-
-// For each day: cache hit unless it's today (still accumulating).
-async function loadDays(dates) {
-  mkdirSync(DATA_DIR, { recursive: true });
-  const today = todayLocal(TZ);
-  const byDate = new Map();
-  const missing = [];
-  for (const d of dates) {
-    const file = join(DATA_DIR, `${d}.json`);
-    if (d !== today && existsSync(file)) {
-      try { byDate.set(d, JSON.parse(readFileSync(file, 'utf8'))); continue; } catch { /* refetch */ }
-    }
-    missing.push(d);
-  }
-  if (missing.length) {
-    const fetched = await fetchSummaries(missing[0], missing[missing.length - 1]);
-    for (const day of fetched) {
-      const d = day?.range?.date;
-      if (!d || !dates.includes(d)) continue;
-      byDate.set(d, day);
-      writeFileSync(join(DATA_DIR, `${d}.json`), JSON.stringify(day));
-    }
-  }
-  return byDate;
-}
-
-function mergeNamed(target, list, field = 'total_seconds') {
-  for (const item of list ?? []) {
-    target.set(item.name, (target.get(item.name) ?? 0) + (item[field] ?? 0));
-  }
-}
-
-function aggregate(dates, byDate) {
-  const agg = {
-    days: [], totalSeconds: 0,
-    aiAdd: 0, aiDel: 0, humanAdd: 0, humanDel: 0,
-    inputTok: 0, cachedTok: 0, outputTok: 0,
-    promptEvents: 0, promptChars: 0, sessions: 0,
-    modelLines: new Map(), modelCosts: new Map(),
-    projects: new Map(), languages: new Map(),
-    activeDays: 0, bestDay: null,
-  };
-  for (const d of dates) {
-    const day = byDate.get(d);
-    const g = day?.grand_total ?? {};
-    const secs = g.total_seconds ?? 0;
-    const row = {
-      date: d,
-      seconds: secs,
-      aiAdd: g.ai_additions ?? 0,
-      humanAdd: g.human_additions ?? 0,
-      noData: !day,
-    };
-    agg.days.push(row);
-    agg.totalSeconds += secs;
-    if (secs > 0) agg.activeDays++;
-    if (!agg.bestDay || secs > agg.bestDay.seconds) agg.bestDay = row;
-    agg.aiAdd += g.ai_additions ?? 0;
-    agg.aiDel += g.ai_deletions ?? 0;
-    agg.humanAdd += g.human_additions ?? 0;
-    agg.humanDel += g.human_deletions ?? 0;
-    agg.inputTok += g.ai_input_tokens ?? 0;
-    agg.cachedTok += g.ai_cached_input_tokens ?? 0;
-    agg.outputTok += g.ai_output_tokens ?? 0;
-    agg.promptEvents += g.ai_prompt_events_total ?? 0;
-    agg.promptChars += g.ai_prompt_length_sum ?? 0;
-    agg.sessions += g.ai_sessions ?? 0;
-    for (const [name, v] of Object.entries(g.ai_model_line_changes ?? {})) {
-      agg.modelLines.set(name, (agg.modelLines.get(name) ?? 0) + v);
-    }
-    for (const [name, v] of Object.entries(g.ai_model_costs ?? {})) {
-      agg.modelCosts.set(name, (agg.modelCosts.get(name) ?? 0) + v);
-    }
-    mergeNamed(agg.projects, day?.projects);
-    mergeNamed(agg.languages, day?.languages);
-  }
-  return agg;
-}
 
 // ------------------------------------------------------------------ SVG -----
 function ringSvg(pct, size = 148, stroke = C.ringStroke) {
@@ -484,10 +394,11 @@ const server = createServer(async (req, res) => {
 
   const generatedAt = nowStamp(TZ);
 
+  const opts = { apiKey: ENV.WAKATIME_API_KEY, dataDir: DATA_DIR, tz: TZ };
   let agg = null, prev = null, error = null;
   const dates = datesBetween(start, end);
   try {
-    agg = aggregate(dates, await loadDays(dates));
+    agg = aggregate(dates, await loadDays(dates, opts));
   } catch (e) {
     error = e.message;
   }
@@ -495,7 +406,7 @@ const server = createServer(async (req, res) => {
     // Previous period of equal length, ending the day before `start`.
     try {
       const prevDates = datesBetween(addDays(start, -dates.length), addDays(start, -1));
-      const prevAgg = aggregate(prevDates, await loadDays(prevDates));
+      const prevAgg = aggregate(prevDates, await loadDays(prevDates, opts));
       if (prevAgg.activeDays > 0) prev = prevAgg; // all-empty → treat as n/a
     } catch { /* prev unavailable (e.g. outside free-plan history) → n/a */ }
   }
