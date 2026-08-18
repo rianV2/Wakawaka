@@ -12,53 +12,19 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveTheme, themeNames } from './src/themes/index.mjs';
+import { loadEnv } from './src/lib/env.mjs';
+import { todayLocal, parseDateParam, addDays, datesBetween, fmtDayLabel, fmtRange, nowStamp } from './src/lib/dates.mjs';
+import { esc, compact, fmtTime, fmtMoney, niceCeil } from './src/lib/format.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(ROOT, 'data');
 const PORT = process.env.PORT ? Number(process.env.PORT) : 8787;
 const TZ = 'Asia/Jakarta';
 
-// ------------------------------------------------------------------- env ----
-function loadEnv() {
-  const env = {};
-  try {
-    for (const line of readFileSync(join(ROOT, '.env'), 'utf8').split('\n')) {
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*"?([^"\n]*)"?\s*$/i);
-      if (m) env[m[1]] = m[2];
-    }
-  } catch { /* missing .env handled at request time */ }
-  return env;
-}
-const ENV = loadEnv();
+const ENV = loadEnv(join(ROOT, '.env'));
 
 // Active theme: THEME in .env, overridable per-request with ?theme=
 let C = resolveTheme(null, ENV.THEME); // set per-request; charts read the active theme
-
-// ------------------------------------------------------------------ dates ---
-const todayLocal = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ });
-
-function parseDateParam(v) {
-  if (!v) return null;
-  const m = String(v).match(/^(\d{4}-\d{2}-\d{2})/);
-  return m ? m[1] : null;
-}
-function addDays(iso, n) {
-  const d = new Date(iso + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-function datesBetween(start, end) {
-  const out = [];
-  for (let d = start; d <= end && out.length < 92; d = addDays(d, 1)) out.push(d);
-  return out;
-}
-function fmtDayLabel(iso) {
-  return new Date(iso + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-}
-function fmtRange(start, end) {
-  const y = end.slice(0, 4);
-  return `${fmtDayLabel(start)} – ${fmtDayLabel(end)}, ${y}`;
-}
 
 // ------------------------------------------------------------------ data ----
 async function fetchSummaries(start, end) {
@@ -75,7 +41,7 @@ async function fetchSummaries(start, end) {
 // For each day: cache hit unless it's today (still accumulating).
 async function loadDays(dates) {
   mkdirSync(DATA_DIR, { recursive: true });
-  const today = todayLocal();
+  const today = todayLocal(TZ);
   const byDate = new Map();
   const missing = [];
   for (const d of dates) {
@@ -148,33 +114,6 @@ function aggregate(dates, byDate) {
     mergeNamed(agg.languages, day?.languages);
   }
   return agg;
-}
-
-// ---------------------------------------------------------------- format ----
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-function compact(n) {
-  if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
-  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
-  return String(Math.round(n));
-}
-function fmtTime(seconds) {
-  let h = Math.floor(seconds / 3600);
-  let m = Math.round((seconds % 3600) / 60);
-  if (m === 60) { h += 1; m = 0; }
-  if (h === 0 && m === 0) return '0m';
-  if (h === 0) return `${m}m`;
-  return `${h}h ${m}m`;
-}
-function fmtMoney(n) {
-  return '$' + (n >= 100 ? Math.round(n).toLocaleString('en-US') : n.toFixed(2));
-}
-function niceCeil(v) {
-  if (v <= 0) return 1;
-  const pow = 10 ** Math.floor(Math.log10(v));
-  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * pow >= v) return m * pow;
-  return 10 * pow;
 }
 
 // ------------------------------------------------------------------ SVG -----
@@ -536,16 +475,14 @@ const server = createServer(async (req, res) => {
 
   C = resolveTheme(url.searchParams.get('theme'), ENV.THEME); // ?theme= overrides THEME in .env
 
-  const today = todayLocal();
+  const today = todayLocal(TZ);
   let end = parseDateParam(url.searchParams.get('end')) ?? today;
   let start = parseDateParam(url.searchParams.get('start')) ?? addDays(end, -6);
   if (start > end) [start, end] = [end, start];
   if (end > today) end = today;
   if (start > end) start = end;
 
-  const generatedAt = new Date().toLocaleString('en-US', {
-    timeZone: TZ, dateStyle: 'medium', timeStyle: 'short',
-  }) + ' WIB';
+  const generatedAt = nowStamp(TZ);
 
   let agg = null, prev = null, error = null;
   const dates = datesBetween(start, end);
