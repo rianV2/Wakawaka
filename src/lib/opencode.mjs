@@ -112,19 +112,24 @@ export function loadMonth(dataDir, month) {
   let names = [];
   try {
     names = readdirSync(dataDir).filter((n) => n.toLowerCase().endsWith('.csv')).sort();
-  } catch {
-    throw new Error(`No OpenCode exports found in ${dataDir}`);
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      throw new Error(`No OpenCode exports found in ${dataDir}`);
+    }
+    throw new Error(`Cannot read ${dataDir}: ${e.code}`);
   }
   if (names.length === 0) throw new Error(`No OpenCode exports found in ${dataDir}`);
 
   const byMonth = new Map();
   const filesFor = new Map();
   let skipped = 0;
+  let skippedFiles = 0;
   for (const name of names) {
     let parsed;
     try {
       parsed = parseCsv(readFileSync(join(dataDir, name), 'utf8'));
     } catch {
+      skippedFiles++;
       continue; // a malformed export must not hide the readable ones
     }
     skipped += parsed.skipped;
@@ -141,12 +146,15 @@ export function loadMonth(dataDir, month) {
 
   const chosen = month ?? available[available.length - 1];
   if (!byMonth.has(chosen)) {
-    throw new Error(`No usage for ${chosen}. Available: ${available.join(', ')}`);
+    const recent = available.slice(-6);
+    const msg = recent.length < available.length ? `${recent.join(', ')} (+${available.length - recent.length} earlier)` : recent.join(', ');
+    throw new Error(`No usage for ${chosen}. Available: ${msg}`);
   }
   return {
     month: chosen,
     rows: byMonth.get(chosen),
     skipped,
+    skippedFiles,
     files: [...filesFor.get(chosen)],
   };
 }
