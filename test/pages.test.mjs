@@ -86,3 +86,24 @@ test('an unfilled css slot leaves no trace in the sheet', () => {
   }
   assert.ok(shell({ afterHeader: '  .x{}' }).includes('  .x{}'), 'a filled slot still lands');
 });
+
+test('the opencode page declares its documented params', () => {
+  const page = findPage('/opencode');
+  assert.ok(page, '/opencode must be registered');
+  const names = page.params.map((p) => p.name);
+  for (const expected of ['month', 'theme']) {
+    assert.ok(names.includes(expected), `opencode must document ?${expected}`);
+  }
+});
+
+test('the opencode page renders an error card when no exports exist', async () => {
+  const html = await findPage('/opencode').render({
+    query: new URLSearchParams(''),
+    body: null,
+    ctx: { C: lumina, tz: 'Asia/Jakarta', env: {}, rootDir: '/nonexistent-wakawaka-root' },
+  });
+  assert.ok(html.includes('class="card error-card"'));
+  assert.ok(html.includes('Couldn’t load OpenCode usage'));
+  assert.ok(!html.includes('Couldn’t load data'), 'must not fall back to the generic title');
+  assert.ok(html.startsWith('<!doctype html>') && html.trimEnd().endsWith('</html>'));
+});
