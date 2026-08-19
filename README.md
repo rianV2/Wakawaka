@@ -64,9 +64,10 @@ Every feature has a named route, and all of them take `?theme=`:
     server.mjs           router — resolves the theme, dispatches to a page
     src/themes/          token bags (lumina, meridian) + registry
     src/lib/             dates, formatting, charts, page shell, UI kit
-    src/pages/           one file per feature: wakatime.mjs, news.mjs
+    src/pages/           one file per feature: wakatime.mjs, news.mjs, opencode.mjs
     data/wakatime/       per-day WakaTime cache
     data/news/           posted news records
+    data/opencode/       OpenCode usage CSV exports
 
 Adding a feature: create `src/pages/<name>.mjs` exporting `route`, `params`,
 and `render({ query, body, ctx })`, then register it in `src/pages/index.mjs`.
@@ -93,6 +94,23 @@ back to `edition` if `id` is absent. The payload shape — `title`, `edition`,
 and a `stories` array of `rank` / `headline` / `category` / `facts` (each
 with cited `sources`) / `expert` / `watch` — is documented by
 [`test/fixtures/news-sample.json`](test/fixtures/news-sample.json) itself.
+
+## OpenCode usage report
+
+Renders a month of OpenCode API usage — cost, tokens, requests, models, and
+activity by hour — from a CSV export dropped into `data/opencode/`.
+
+    node server.mjs
+    # → http://localhost:8787/opencode?month=2026-08
+
+- `month` — `YYYY-MM`; defaults to the newest month present across all exports.
+- `theme` — theme override for one render.
+
+The export is one row per request, with the columns
+`date,time,datetime,model,input_tokens,output_tokens,cost_usd`. Columns are
+matched by name, so column order may change between OpenCode versions. Rows are
+bucketed into months by their own `date` value, not by filename, so an export
+spanning a month boundary still lands correctly.
 
 ## Tests
 

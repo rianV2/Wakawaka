@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wakawaka — OpenCode Usage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    background: #f7f9fb;
+    color: #191c1e;
+    font-family: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; }
+  /* Fixed 1440×1080 canvas (the screenshot frame), scaled to fit the viewport.
+     At exactly 1440×1080 the scale is 1 — pixel-identical for hermes. */
+  .page {
+    position: absolute; left: 0; top: 0; width: 1440px; height: 1080px;
+    transform-origin: top left;
+    display: flex; flex-direction: column; padding: 22px 28px; gap: 20px;
+  }
+  .card {
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.05), 0 10px 15px -3px rgba(0,0,0,.03);
+    padding: 18px 24px;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; height: 48px; flex: none; }
+  .h-title { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .h-sub { font-size: 13px; color: #434655; margin-top: 3px; }
+  .h-badge {
+    background: #f7f9fb; border: 1px solid #e2e8f0; border-radius: 999px;
+    padding: 8px 16px; font-size: 14px; color: #434655;
+  }
+  .h-badge b { color: #191c1e; font-weight: 650; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; height: 240px; flex: none; }
+  .tile { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 24px; min-height: 0; }
+  .tile-label { font-size: 12px; font-weight: 600; color: #434655; letter-spacing: .08em; text-transform: uppercase; }
+  .tile-value-row { display: flex; align-items: baseline; gap: 10px; }
+  .tile-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .delta { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .delta.good { color: #006242; }
+  .delta.bad { color: #ba1a1a; }
+  .delta.neutral { color: #737686; font-weight: 500; }
+  .delta-vs { color: #737686; font-weight: 500; }
+  .tile-sub { font-size: 12px; color: #434655; }
+  .segbar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; margin: 5px 0 4px; }
+  .seg-legend { font-size: 11px; color: #434655; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; }
+
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; flex: none; }
+
+  .cost-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .card-title { font-size: 18px; font-weight: 600; line-height: 1.25; }
+  .list-card .card-title {
+    font-size: 18px; text-transform: none;
+    letter-spacing: normal; color: #191c1e;
+  }
+  .card-title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .chart-legend { display: flex; gap: 16px; font-size: 13px; color: #434655; }
+  .chart-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  #cost-slot { flex: 1; min-height: 0; }
+
+  .bottom { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; height: 286px; flex: none; }
+  .mtable { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .mtable th { text-align: left; font-size: 11px; font-weight: 600; color: #737686;
+    text-transform: uppercase; letter-spacing: .06em; padding: 6px 0; border-bottom: 1px solid #e2e8f0; }
+  .mtable td { padding: 7px 0; border-bottom: 1px solid #e6e8ea; }
+  .mtable td.num { text-align: right; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; font-size: 12px; color: #434655; }
+  .mtable tr:last-child td { border-bottom: none; }
+  .hours { display: flex; align-items: flex-end; gap: 2px; height: 150px; margin-top: 10px; }
+  .hour-bar { flex: 1; background: #2563eb; border-radius: 2px 2px 0 0; min-height: 1px; }
+  .hour-axis { display: flex; justify-content: space-between; font-size: 11px; color: #737686; margin-top: 6px; }
+  .list-card { display: flex; flex-direction: column; gap: 9px; overflow: hidden; }
+  .list-card .card-title { margin-bottom: 2px; }
+  .row { display: flex; flex-direction: column; gap: 4px; }
+  .row-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+  .row-name { color: #191c1e; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 10px; }
+  .row-val { color: #434655; white-space: nowrap; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500; font-size: 12px; }
+  .row-track { height: 8px; background: #f1f5f9; border-radius: 999px; }
+  .row-bar { height: 8px; background: #2563eb; border-radius: 999px; }
+  .empty { font-size: 13px; color: #737686; padding: 12px 0; }
+
+  footer { display: flex; justify-content: space-between; font-size: 11px; color: #737686; flex: none; }
+
+  .error-card { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .error-title { font-size: 20px; font-weight: 700; }
+  .error-msg { font-size: 13px; color: #434655; max-width: 700px; text-align: center; }
+</style></head>
+<body>
+  <div class="page">
+    <header>
+      <div>
+        <div class="h-title">OpenCode Usage</div>
+        <div class="h-sub">August 2026 · Aug 1 – Aug 5</div>
+      </div>
+      <div class="h-badge"><b>$9.52</b> · <b>5</b> requests · <b>4</b> active days</div>
+    </header>
+
+    <section class="tiles">
+      <div class="card tile">
+    <div class="tile-label">Total cost</div>
+    <div class="tile-value-row"><span class="tile-value">$9.52</span></div>
+    <div class="tile-sub">avg $2.38/active day · peak Aug 4 $5.85</div>
+  </div>
+      <div class="card tile">
+    <div class="tile-label">Requests</div>
+    <div class="tile-value-row"><span class="tile-value">5</span></div>
+    <div class="tile-sub">avg 1/day · $1.90 each</div>
+  </div>
+      <div class="card tile">
+    <div class="tile-label">Tokens</div>
+    <div class="tile-value-row"><span class="tile-value">21.3M</span></div>
+    <div class="tile-sub"><div class="segbar"><div style="flex:0.9883595146270342;background:#2563eb"></div><div style="flex:0.015;background:#7fa3f0"></div></div><div class="seg-legend"><span class="dot" style="background:#2563eb"></span>input 21M <span class="dot" style="background:#7fa3f0"></span>output 247.5K</div></div>
+  </div>
+      <div class="card tile">
+    <div class="tile-label">Input : output</div>
+    <div class="tile-value-row"><span class="tile-value">84.9:1</span></div>
+    <div class="tile-sub">avg 4.2M in / 49.5K out per request</div>
+  </div>
+    </section>
+
+    <section class="card cost-card">
+      <div class="card-title-row">
+        <div class="card-title">Cost per day</div>
+        <div class="chart-legend">
+          <span><span class="dot" style="background:#2563eb"></span>cost</span>
+          <span><span class="dot" style="background:#94a3b8"></span>requests</span>
+        </div>
+      </div>
+      <div id="cost-slot"><svg width="1336" height="305" viewBox="0 0 1336 305" font-family=""Geist", system-ui, -apple-system, "Segoe UI", sans-serif"><line x1="52" y1="283" x2="1292" y2="283" stroke="#c3c6d7" stroke-width="1"/><text x="44" y="287" text-anchor="end" font-size="12" fill="#737686">$0.00</text><line x1="52" y1="217.25" x2="1292" y2="217.25" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="221.25" text-anchor="end" font-size="12" fill="#737686">$2.00</text><line x1="52" y1="151.5" x2="1292" y2="151.5" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="155.5" text-anchor="end" font-size="12" fill="#737686">$4.00</text><line x1="52" y1="85.75" x2="1292" y2="85.75" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="89.75" text-anchor="end" font-size="12" fill="#737686">$6.00</text><line x1="52" y1="20" x2="1292" y2="20" stroke="#e6e8ea" stroke-width="1"/><text x="44" y="24" text-anchor="end" font-size="12" fill="#737686">$8.00</text><text x="1300" y="24" font-size="11" fill="#94a3b8">reqs</text><text x="1300" y="287" font-size="11" fill="#737686">0</text><text x="1300" y="36" font-size="11" fill="#737686">2</text><rect class="cost-bar" x="154" y="255.71375" width="44" height="27.28625" rx="2" fill="#2563eb"/><text x="176" y="248.71375" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">$0.83</text><rect x="175" y="151.5" width="2" height="131.5" fill="#94a3b8"/><text x="176" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 1</text><rect class="cost-bar" x="402" y="189.96375" width="44" height="93.03625" rx="2" fill="#2563eb"/><text x="424" y="182.96375" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">$2.83</text><rect x="423" y="151.5" width="2" height="131.5" fill="#94a3b8"/><text x="424" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 2</text><text x="672" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 3</text><rect class="cost-bar" x="898" y="90.68125" width="44" height="192.31875" rx="2" fill="#2563eb"/><text x="920" y="83.68125" text-anchor="middle" font-size="12" font-weight="500" fill="#434655">$5.85</text><rect x="919" y="20" width="2" height="263" fill="#94a3b8"/><text x="920" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 4</text><rect x="1167" y="151.5" width="2" height="131.5" fill="#94a3b8"/><text x="1168" y="299" text-anchor="middle" font-size="12" fill="#737686">Aug 5</text><line x1="52" y1="204.7575" x2="1292" y2="204.7575" stroke="#737686" stroke-width="1" stroke-dasharray="4 4"/><text x="1288" y="199.7575" text-anchor="end" font-size="11" fill="#737686">avg $2.38</text></svg></div>
+    </section>
+
+    <section class="bottom">
+      <div class="card list-card">
+        <div class="card-title">Models</div>
+        <table class="mtable">
+          <tr><th>Model</th><th class="num" style="text-align:right">Reqs</th><th class="num" style="text-align:right">Cost</th><th class="num" style="text-align:right">Share</th></tr>
+          
+          <tr>
+            <td>glm-5.2</td>
+            <td class="num">3</td>
+            <td class="num">$9.49</td>
+            <td class="num">99.7%</td>
+          </tr>
+          <tr>
+            <td>qwen3.7-plus</td>
+            <td class="num">1</td>
+            <td class="num">$0.02</td>
+            <td class="num">0.2%</td>
+          </tr>
+          <tr>
+            <td>minimax-m2.5</td>
+            <td class="num">1</td>
+            <td class="num">$0.01</td>
+            <td class="num">0.1%</td>
+          </tr>
+        </table>
+      </div>
+      <div class="card list-card">
+        <div class="card-title">Requests by hour</div>
+        <div class="hours">
+          <div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:100%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:100%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:100%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:100%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:100%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div><div class="hour-bar" style="height:0%"></div>
+        </div>
+        <div class="hour-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+      </div>
+      <div class="card list-card">
+    <div class="card-title">Heaviest days</div>
+    
+    <div class="row">
+      <div class="row-head"><span class="row-name">Aug 4</span><span class="row-val">$5.85</span></div>
+      <div class="row-track"><div class="row-bar" style="width:100%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">Aug 2</span><span class="row-val">$2.83</span></div>
+      <div class="row-track"><div class="row-bar" style="width:48.37606837606838%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">Aug 1</span><span class="row-val">$0.83</span></div>
+      <div class="row-track"><div class="row-bar" style="width:14.188034188034187%"></div></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">Aug 5</span><span class="row-val">$0.01</span></div>
+      <div class="row-track"><div class="row-bar" style="width:1%"></div></div>
+    </div>
+  </div>
+    </section>
+    <footer>
+      <span>Wakawaka · data from OpenCode usage export</span>
+      <span>generated Aug 19, 2026, 12:13 PM WIB</span>
+    </footer>
+  </div>
+  <script>
+    (function () {
+      var page = document.querySelector('.page');
+      function fit() {
+        var w = Math.max(1, page.offsetWidth), h = Math.max(1, page.offsetHeight);
+        var s = Math.min(innerWidth / w, innerHeight / h);
+        page.style.transform = 'scale(' + s + ')';
+        page.style.left = Math.max(0, (innerWidth - w * s) / 2) + 'px';
+        page.style.top = Math.max(0, (innerHeight - h * s) / 2) + 'px';
+      }
+      fit();
+      addEventListener('resize', fit);
+    })();
+  </script>
+</body></html>
