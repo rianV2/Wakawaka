@@ -46,5 +46,4 @@ export default {
     listTitleTracking: '.08em',
     listTitleColor: '#475569',
     rowBarH: '3px',   // hairline progress bars, per the reference
-    costRequests: '#334155',  // secondary request-count series on the cost chart
 };

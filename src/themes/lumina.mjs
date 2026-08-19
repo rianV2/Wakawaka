@@ -40,5 +40,4 @@ export default {
     listTitleTracking: 'normal',
     listTitleColor: '#191c1e',
     rowBarH: '8px',
-    costRequests: '#94a3b8',  // secondary request-count series on the cost chart
 };

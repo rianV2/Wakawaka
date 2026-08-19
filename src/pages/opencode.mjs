@@ -23,6 +23,8 @@ const pageCss = (C) => ({
   .cost-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }`,
   afterCardTitleRow: `  .chart-legend { display: flex; gap: 16px; font-size: 13px; color: ${C.inkSecondary}; }
   .chart-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  /* Dashed rule matching the chart's mean line, so the legend names it. */
+  .legend-mean::before { content: ''; width: 14px; border-top: 1px dashed ${C.inkMuted}; }
   #cost-slot { flex: 1; min-height: 0; }
 
   .bottom { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; height: 286px; flex: none; }
@@ -130,7 +132,7 @@ export async function render({ query, ctx }) {
         <div class="card-title">Cost per day</div>
         <div class="chart-legend">
           <span>${dot(C.ai)}cost</span>
-          <span>${dot(C.costRequests)}requests</span>
+          <span class="legend-mean">avg per active day</span>
         </div>
       </div>
       <div id="cost-slot">${dailyCostSvg(C, agg.days, chartWidth(), chartHeight(C))}</div>
