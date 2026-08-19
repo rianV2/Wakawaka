@@ -1,0 +1,88 @@
+// test/pages.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { PAGES, findPage } from '../src/pages/index.mjs';
+import { startServer } from './helpers.mjs';
+import { renderShell } from '../src/lib/shell.mjs';
+import lumina from '../src/themes/lumina.mjs';
+
+test('every page module satisfies the contract', () => {
+  assert.ok(PAGES.length >= 1);
+  for (const p of PAGES) {
+    assert.equal(typeof p.route, 'string', 'route must be a string');
+    assert.ok(p.route.startsWith('/'), `${p.route} must start with /`);
+    assert.equal(typeof p.render, 'function');
+    assert.ok(Array.isArray(p.params), `${p.route} must declare params`);
+    for (const param of p.params) {
+      assert.equal(typeof param.name, 'string');
+      assert.equal(typeof param.desc, 'string');
+    }
+  }
+});
+
+test('routes resolve and unknown paths do not', () => {
+  assert.equal(findPage('/wakatime').route, '/wakatime');
+  assert.equal(findPage('/nope'), undefined);
+});
+
+test('every page route is named, so no feature owns bare /', () => {
+  for (const p of PAGES) {
+    assert.notEqual(p.route, '/', `${p.route} must be a named route`);
+    assert.match(p.route, /^\/[a-z][a-z0-9-]*$/, `unexpected route shape: ${p.route}`);
+  }
+});
+
+test('bare / redirects to the dashboard, preserving the query', async () => {
+  const srv = await startServer(8908);
+  try {
+    const res = await fetch(`${srv.url}/?start=2026-08-05&theme=meridian`, { redirect: 'manual' });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), '/wakatime?start=2026-08-05&theme=meridian');
+
+    // and following it lands on the real page
+    const followed = await fetch(`${srv.url}/?start=2026-08-05&end=2026-08-11`);
+    assert.equal(followed.status, 200);
+    assert.ok((await followed.text()).includes('Productivity Report'));
+  } finally { srv.close(); }
+});
+
+test('the dashboard declares its documented params', () => {
+  const names = findPage('/wakatime').params.map((p) => p.name);
+  for (const expected of ['start', 'end', 'theme']) {
+    assert.ok(names.includes(expected), `dashboard must document ?${expected}`);
+  }
+});
+
+// The baseline byte-comparison only ever renders a successful load, so the
+// error branch is structurally outside its reach — it needs its own test.
+test('the dashboard renders its error card when the data load fails', async () => {
+  const html = await findPage('/wakatime').render({
+    query: new URLSearchParams('start=2026-08-05&end=2026-08-11'),
+    body: null,
+    // No API key and a data dir that cannot exist, so loading must fail.
+    ctx: { C: lumina, tz: 'Asia/Jakarta', env: {}, rootDir: '/nonexistent-wakawaka-root' },
+  });
+
+  assert.ok(html.includes('class="card error-card"'), 'error path renders the error card');
+  // The dashboard's own wording, not the shared kit's generic default.
+  assert.ok(html.includes('Couldn\u2019t load WakaTime data'));
+  assert.ok(!html.includes('Couldn\u2019t load data'), 'must not fall back to the generic title');
+  // A failed load must still produce a whole page, not a bare fragment.
+  assert.ok(html.startsWith('<!doctype html>') && html.trimEnd().endsWith('</html>'));
+  assert.ok(!html.includes('id="daily-slot"'), 'no chart when there is no data');
+});
+
+test('an unfilled css slot leaves no trace in the sheet', () => {
+  const NUL = String.fromCharCode(0);
+  const shell = (cssSlots) => renderShell({
+    C: lumina, title: 'T', cssSlots, body: 'B', footerLeft: 'L', footerRight: 'R',
+  });
+  // A slot passed as '' must behave exactly like one that was never passed.
+  assert.equal(shell({ afterHeader: '' }), shell({}));
+  // The empty-slot marker must never survive into the served CSS.
+  for (const html of [shell({}), shell({ afterHeader: '' }), shell({ afterHeader: '  .x{}' })]) {
+    assert.ok(!html.includes(NUL), 'no sentinel byte may reach the output');
+    assert.ok(!html.includes('\n\n\n'), 'no stray blank lines from erased slots');
+  }
+  assert.ok(shell({ afterHeader: '  .x{}' }).includes('  .x{}'), 'a filled slot still lands');
+});
