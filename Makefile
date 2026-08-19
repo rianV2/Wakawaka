@@ -16,7 +16,7 @@ ifdef END
 QUERY := ?start=$(START)&end=$(END)
 endif
 endif
-URL := http://localhost:$(PORT)/$(QUERY)
+URL := http://localhost:$(PORT)/wakatime$(QUERY)
 
 .DEFAULT_GOAL := up
 .PHONY: up start open stop restart test news

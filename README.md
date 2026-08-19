@@ -17,7 +17,7 @@ Zero dependencies — plain Node ≥ 18.
 
 ```bash
 node server.mjs
-# → http://localhost:8787/?start=2026-08-05&end=2026-08-11
+# → http://localhost:8787/wakatime?start=2026-08-05&end=2026-08-11
 ```
 
 - `start` / `end` — dates or datetimes (`YYYY-MM-DD[Thh:mm]`, datetimes truncate
@@ -47,6 +47,18 @@ Each day is stored as `data/wakatime/YYYY-MM-DD.json` after first fetch. Past
 days are served from cache; today is always refetched (still accumulating).
 Delete a file to force a refetch.
 
+## Routes
+
+Every feature has a named route, and all of them take `?theme=`:
+
+| Route | What it renders |
+|---|---|
+| `/wakatime` | the productivity dashboard (`?start=`, `?end=`) |
+| `/news` | a saved news record (`?id=`, `?cols=`, `?limit=`) |
+| `/routes` | plain-text index of every route and its parameters |
+
+`/` redirects to `/wakatime`, so old bookmarks keep working.
+
 ## Structure
 
     server.mjs           router — resolves the theme, dispatches to a page
@@ -55,8 +67,6 @@ Delete a file to force a refetch.
     src/pages/           one file per feature: wakatime.mjs, news.mjs
     data/wakatime/       per-day WakaTime cache
     data/news/           posted news records
-
-`GET /routes` lists every route and its parameters, plain-text.
 
 Adding a feature: create `src/pages/<name>.mjs` exporting `route`, `params`,
 and `render({ query, body, ctx })`, then register it in `src/pages/index.mjs`.
@@ -94,7 +104,7 @@ The page is fully server-rendered (no client JS), so it is pixel-complete on
 load — screenshot immediately after navigation:
 
 1. Ensure the server is running (`node server.mjs`).
-2. Open `http://localhost:8787/?start=<start>&end=<end>` in a headless browser
+2. Open `http://localhost:8787/wakatime?start=<start>&end=<end>` in a headless browser
    with viewport **1440×1080**.
 3. Screenshot the viewport (one image, no scrolling needed).
 4. Send the PNG to Telegram.

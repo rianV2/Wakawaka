@@ -9,7 +9,7 @@ import { ringSvg, dailySvg } from '../lib/charts.mjs';
 import { renderShell, pageHeader } from '../lib/shell.mjs';
 import { tile, listCard, segBar, dot, deltaChip, errorCard, CANVAS } from '../lib/ui.mjs';
 
-export const route = '/';
+export const route = '/wakatime';
 export const title = 'Productivity Report';
 export const params = [
   { name: 'start', desc: 'start date (YYYY-MM-DD or datetime)', example: '2026-08-05' },

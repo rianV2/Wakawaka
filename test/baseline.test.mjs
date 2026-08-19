@@ -15,7 +15,7 @@ for (const theme of ['lumina', 'meridian']) {
     const srv = await startServer();
     try {
       const { status, text } = await fetchText(
-        `${srv.url}/?start=2026-08-05&end=2026-08-11&theme=${theme}`);
+        `${srv.url}/wakatime?start=2026-08-05&end=2026-08-11&theme=${theme}`);
       assert.equal(status, 200);
       // The generated-at timestamp is the only legitimate difference.
       const strip = (s) => s.replace(/generated [^<]*/g, 'generated TIMESTAMP');

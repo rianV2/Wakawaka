@@ -59,6 +59,14 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // Every feature has a named route; bare / is kept as a convenience redirect
+  // to the dashboard so existing bookmarks and hermes URLs keep working.
+  if (url.pathname === '/') {
+    res.writeHead(302, { location: '/wakatime' + url.search });
+    res.end();
+    return;
+  }
+
   const page = findPage(url.pathname);
   if (!page) { res.writeHead(404).end('not found'); return; }
 

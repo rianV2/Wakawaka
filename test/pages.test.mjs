@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PAGES, findPage } from '../src/pages/index.mjs';
+import { startServer } from './helpers.mjs';
 import { renderShell } from '../src/lib/shell.mjs';
 import lumina from '../src/themes/lumina.mjs';
 
@@ -20,12 +21,33 @@ test('every page module satisfies the contract', () => {
 });
 
 test('routes resolve and unknown paths do not', () => {
-  assert.equal(findPage('/').route, '/');
+  assert.equal(findPage('/wakatime').route, '/wakatime');
   assert.equal(findPage('/nope'), undefined);
 });
 
+test('every page route is named, so no feature owns bare /', () => {
+  for (const p of PAGES) {
+    assert.notEqual(p.route, '/', `${p.route} must be a named route`);
+    assert.match(p.route, /^\/[a-z][a-z0-9-]*$/, `unexpected route shape: ${p.route}`);
+  }
+});
+
+test('bare / redirects to the dashboard, preserving the query', async () => {
+  const srv = await startServer(8908);
+  try {
+    const res = await fetch(`${srv.url}/?start=2026-08-05&theme=meridian`, { redirect: 'manual' });
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), '/wakatime?start=2026-08-05&theme=meridian');
+
+    // and following it lands on the real page
+    const followed = await fetch(`${srv.url}/?start=2026-08-05&end=2026-08-11`);
+    assert.equal(followed.status, 200);
+    assert.ok((await followed.text()).includes('Productivity Report'));
+  } finally { srv.close(); }
+});
+
 test('the dashboard declares its documented params', () => {
-  const names = findPage('/').params.map((p) => p.name);
+  const names = findPage('/wakatime').params.map((p) => p.name);
   for (const expected of ['start', 'end', 'theme']) {
     assert.ok(names.includes(expected), `dashboard must document ?${expected}`);
   }
@@ -34,7 +56,7 @@ test('the dashboard declares its documented params', () => {
 // The baseline byte-comparison only ever renders a successful load, so the
 // error branch is structurally outside its reach — it needs its own test.
 test('the dashboard renders its error card when the data load fails', async () => {
-  const html = await findPage('/').render({
+  const html = await findPage('/wakatime').render({
     query: new URLSearchParams('start=2026-08-05&end=2026-08-11'),
     body: null,
     // No API key and a data dir that cannot exist, so loading must fail.
