@@ -150,11 +150,19 @@ export function dailyCostSvg(C, days, width, height) {
     }
   });
 
-  // mean line last, so it sits above the bars
+  // Mean line last, so it sits above the bars. Its label used to be 11px
+  // inkMuted sitting directly on the dashes, a few px from a gridline label
+  // in the same grey — unreadable. It now gets a filled chip that breaks the
+  // line behind it, so it reads as an annotation rather than more axis furniture.
   if (mean > 0) {
     const y = TOP + plotH - (mean / maxCost) * plotH;
-    s += `<line x1="${GUTTER}" y1="${y}" x2="${width - PAD_R}" y2="${y}" stroke="${C.inkMuted}" stroke-width="1" stroke-dasharray="4 4"/>`;
-    s += `<text x="${width - PAD_R - 4}" y="${y - 5}" text-anchor="end" font-size="11" fill="${C.inkMuted}">avg ${fmtMoney(mean)}</text>`;
+    const label = `avg ${fmtMoney(mean)}`;
+    const chipW = label.length * 6.5 + 14; // 11px semibold ≈ 6.5px/char
+    const chipH = 18;
+    const chipX = width - PAD_R - chipW;
+    s += `<line x1="${GUTTER}" y1="${y}" x2="${chipX - 6}" y2="${y}" stroke="${C.inkSecondary}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    s += `<rect x="${chipX}" y="${y - chipH / 2}" width="${chipW}" height="${chipH}" rx="9" fill="${C.inkSecondary}"/>`;
+    s += `<text x="${chipX + chipW / 2}" y="${y + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="${C.onAccent}">${label}</text>`;
   }
 
   return s + '</svg>';
