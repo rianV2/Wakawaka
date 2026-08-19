@@ -1,9 +1,14 @@
-# Wakawaka — WakaTime AI Productivity Dashboard
+# Wakawaka — AI Productivity Dashboards
 
-Single-viewport (1440×1080) productivity report rendered from WakaTime data:
-AI-driven ring, coding time / AI cost / tokens / prompts KPIs, AI-vs-human
-line additions by day with an aligned coding-hours strip, top projects,
-languages, and AI model costs.
+Single-viewport (1440×1080) reports, server-rendered as one screenshot each:
+
+- **[`/wakatime`](#run)** — productivity from WakaTime data: AI-driven ring,
+  coding time / AI cost / tokens / prompts KPIs, AI-vs-human line additions by
+  day with an aligned coding-hours strip, top projects, languages, and model costs.
+- **[`/opencode`](#opencode-usage-report)** — a month of OpenCode API spend from a
+  CSV export: cost, tokens, requests, input:output ratio, cost per day, models,
+  and activity by hour.
+- **[`/news`](#news-report)** — posted story payloads rendered as tiled cards.
 
 Zero dependencies — plain Node ≥ 18.
 
@@ -47,6 +52,9 @@ Each day is stored as `data/wakatime/YYYY-MM-DD.json` after first fetch. Past
 days are served from cache; today is always refetched (still accumulating).
 Delete a file to force a refetch.
 
+`data/opencode/` is not a cache — nothing fetches it. Drop CSV exports there
+yourself and the report reads whatever is present.
+
 ## Routes
 
 Every feature has a named route, and all of them take `?theme=`:
@@ -54,6 +62,7 @@ Every feature has a named route, and all of them take `?theme=`:
 | Route | What it renders |
 |---|---|
 | `/wakatime` | the productivity dashboard (`?start=`, `?end=`) |
+| `/opencode` | a month of OpenCode API usage (`?month=`) |
 | `/news` | a saved news record (`?id=`, `?cols=`, `?limit=`) |
 | `/routes` | plain-text index of every route and its parameters |
 
@@ -97,20 +106,40 @@ with cited `sources`) / `expert` / `watch` — is documented by
 
 ## OpenCode usage report
 
-Renders a month of OpenCode API usage — cost, tokens, requests, models, and
-activity by hour — from a CSV export dropped into `data/opencode/`.
+Renders a month of OpenCode API usage from a CSV export dropped into
+`data/opencode/`. No API key needed — it reads the file, nothing else.
 
     node server.mjs
     # → http://localhost:8787/opencode?month=2026-08
 
 - `month` — `YYYY-MM`; defaults to the newest month present across all exports.
+  An out-of-range value (`2026-13`) falls back to that default.
 - `theme` — theme override for one render.
 
-The export is one row per request, with the columns
-`date,time,datetime,model,input_tokens,output_tokens,cost_usd`. Columns are
-matched by name, so column order may change between OpenCode versions. Rows are
-bucketed into months by their own `date` value, not by filename, so an export
-spanning a month boundary still lands correctly.
+The page shows four headline tiles — total cost, requests, tokens (input vs
+output), and the input:output ratio — then cost per day as bars with a dashed
+mean line, and finally models by spend, requests by hour, and the heaviest days.
+
+The **input:output ratio** is the tile worth watching. Long contexts get resent
+on every turn, so input tokens routinely outweigh output by two orders of
+magnitude, and that ratio is usually what explains the bill.
+
+### Export format
+
+One row per request, with the columns
+`date,time,datetime,model,input_tokens,output_tokens,cost_usd`:
+
+    date,time,datetime,model,input_tokens,output_tokens,cost_usd
+    2026-08-18,19:58,2026-08-18 19:58,glm-5.2,152249,89,0.0403
+
+Columns are matched **by name**, so their order may change between OpenCode
+versions without breaking the parser. Rows are bucketed into months by their own
+`date` value, not by filename, so an export spanning a month boundary still
+lands correctly — and several exports covering the same month are merged.
+
+A row whose numbers are missing or unparseable is skipped rather than counted as
+zero, and a file that cannot be parsed at all is skipped whole. Both counts are
+disclosed in the page footer, so a total is never quietly wrong.
 
 ## Tests
 
