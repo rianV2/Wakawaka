@@ -58,3 +58,49 @@ export function parseCsv(text) {
   }
   return { rows, skipped };
 }
+
+import { addDays } from './dates.mjs';
+
+export function aggregate(rows) {
+  const agg = {
+    cost: 0, inputTok: 0, outputTok: 0, requests: rows.length,
+    activeDays: 0, firstDate: null, lastDate: null,
+    days: [], models: new Map(), hours: new Array(24).fill(0), peakDay: null,
+  };
+  if (rows.length === 0) return agg;
+
+  const byDate = new Map();
+  for (const r of rows) {
+    agg.cost += r.cost;
+    agg.inputTok += r.inputTok;
+    agg.outputTok += r.outputTok;
+
+    const d = byDate.get(r.date) ?? { date: r.date, cost: 0, requests: 0, inputTok: 0, outputTok: 0 };
+    d.cost += r.cost; d.requests++; d.inputTok += r.inputTok; d.outputTok += r.outputTok;
+    byDate.set(r.date, d);
+
+    const m = agg.models.get(r.model) ?? { cost: 0, requests: 0, inputTok: 0, outputTok: 0 };
+    m.cost += r.cost; m.requests++; m.inputTok += r.inputTok; m.outputTok += r.outputTok;
+    agg.models.set(r.model, m);
+
+    // "09:15" → 9. A row whose time is unreadable still counts in the totals,
+    // so it is left out of the histogram rather than bucketed at a wrong hour.
+    const h = Number(String(r.time).slice(0, 2));
+    if (Number.isInteger(h) && h >= 0 && h < 24) agg.hours[h]++;
+  }
+
+  const present = [...byDate.keys()].sort();
+  agg.activeDays = present.length;
+  agg.firstDate = present[0];
+  agg.lastDate = present[present.length - 1];
+
+  // Gap-fill so an idle day renders as a gap instead of collapsing the axis.
+  for (let d = agg.firstDate; d <= agg.lastDate; d = addDays(d, 1)) {
+    agg.days.push(byDate.get(d) ?? { date: d, cost: 0, requests: 0, inputTok: 0, outputTok: 0 });
+  }
+
+  for (const d of agg.days) {
+    if (!agg.peakDay || d.cost > agg.peakDay.cost) agg.peakDay = d;
+  }
+  return agg;
+}
