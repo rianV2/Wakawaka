@@ -104,3 +104,49 @@ export function aggregate(rows) {
   }
   return agg;
 }
+
+// Reads every CSV in `dataDir` and returns the rows for one month. Selection is
+// by the rows' own `date` column, never the filename, so an export that spans a
+// month boundary or is named oddly still lands in the right bucket.
+export function loadMonth(dataDir, month) {
+  let names = [];
+  try {
+    names = readdirSync(dataDir).filter((n) => n.toLowerCase().endsWith('.csv')).sort();
+  } catch {
+    throw new Error(`No OpenCode exports found in ${dataDir}`);
+  }
+  if (names.length === 0) throw new Error(`No OpenCode exports found in ${dataDir}`);
+
+  const byMonth = new Map();
+  const filesFor = new Map();
+  let skipped = 0;
+  for (const name of names) {
+    let parsed;
+    try {
+      parsed = parseCsv(readFileSync(join(dataDir, name), 'utf8'));
+    } catch {
+      continue; // a malformed export must not hide the readable ones
+    }
+    skipped += parsed.skipped;
+    for (const r of parsed.rows) {
+      const m = r.date.slice(0, 7);
+      if (!byMonth.has(m)) { byMonth.set(m, []); filesFor.set(m, new Set()); }
+      byMonth.get(m).push(r);
+      filesFor.get(m).add(name);
+    }
+  }
+
+  const available = [...byMonth.keys()].sort();
+  if (available.length === 0) throw new Error(`No usable rows in ${dataDir}`);
+
+  const chosen = month ?? available[available.length - 1];
+  if (!byMonth.has(chosen)) {
+    throw new Error(`No usage for ${chosen}. Available: ${available.join(', ')}`);
+  }
+  return {
+    month: chosen,
+    rows: byMonth.get(chosen),
+    skipped,
+    files: [...filesFor.get(chosen)],
+  };
+}

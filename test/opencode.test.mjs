@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { parseCsv } from '../src/lib/opencode.mjs';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
@@ -122,4 +123,64 @@ test('aggregate returns a zero Agg for no rows rather than throwing', () => {
   assert.equal(a.firstDate, null);
   assert.equal(a.hours.length, 24);
   assert.equal(a.hours.reduce((x, y) => x + y, 0), 0);
+});
+
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { loadMonth } from '../src/lib/opencode.mjs';
+
+const HEAD = 'date,time,datetime,model,input_tokens,output_tokens,cost_usd';
+function tmpDirWith(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'wakawaka-oc-'));
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
+  return dir;
+}
+
+test('loadMonth defaults to the newest month present', () => {
+  const dir = tmpDirWith({
+    'july.csv': `${HEAD}\n2026-07-10,09:00,x,glm-5.2,10,1,0.01\n`,
+    'august.csv': `${HEAD}\n2026-08-10,09:00,x,glm-5.2,20,2,0.02\n`,
+  });
+  const r = loadMonth(dir, null);
+  assert.equal(r.month, '2026-08');
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.rows[0].inputTok, 20);
+});
+
+test('loadMonth selects by row date, not by filename', () => {
+  // Filename says august; the rows inside are july. The dates win.
+  const dir = tmpDirWith({ 'august.csv': `${HEAD}\n2026-07-10,09:00,x,glm-5.2,10,1,0.01\n` });
+  assert.equal(loadMonth(dir, '2026-07').rows.length, 1);
+  assert.throws(() => loadMonth(dir, '2026-08'), /2026-07/);
+});
+
+test('loadMonth merges rows for one month spread across files', () => {
+  const dir = tmpDirWith({
+    'a.csv': `${HEAD}\n2026-08-01,09:00,x,glm-5.2,10,1,0.01\n`,
+    'b.csv': `${HEAD}\n2026-08-02,09:00,x,glm-5.2,20,2,0.02\n`,
+  });
+  const r = loadMonth(dir, '2026-08');
+  assert.equal(r.rows.length, 2);
+  assert.equal(r.files.length, 2);
+});
+
+test('loadMonth ignores rows from other months in the same file', () => {
+  const dir = tmpDirWith({
+    'all.csv': `${HEAD}\n2026-07-31,09:00,x,glm-5.2,10,1,0.01\n2026-08-01,09:00,x,glm-5.2,20,2,0.02\n`,
+  });
+  assert.equal(loadMonth(dir, '2026-08').rows.length, 1);
+});
+
+test('loadMonth reports a missing directory and an empty one distinctly', () => {
+  assert.throws(() => loadMonth('/nonexistent-wakawaka-oc', null), /No OpenCode exports/);
+  const empty = mkdtempSync(join(tmpdir(), 'wakawaka-oc-empty-'));
+  assert.throws(() => loadMonth(empty, null), /No OpenCode exports/);
+});
+
+test('loadMonth ignores non-CSV files', () => {
+  const dir = tmpDirWith({
+    'notes.txt': 'not a csv',
+    'august.csv': `${HEAD}\n2026-08-10,09:00,x,glm-5.2,20,2,0.02\n`,
+  });
+  assert.equal(loadMonth(dir, null).month, '2026-08');
 });
