@@ -68,8 +68,8 @@ const agg = () => aggregate(parseCsv(sample()).rows);
 test('aggregate totals every numeric column', () => {
   const a = agg();
   assert.equal(a.requests, 4);
-  assert.equal(a.inputTok, 6000);      // 1000 + 2000 + 3000 (bad row excluded)
-  assert.equal(a.outputTok, 600);
+  assert.equal(a.inputTok, 10000);      // 1000 + 2000 + 3000 + 4000 (only the malformed row is excluded)
+  assert.equal(a.outputTok, 1000);
   assert.ok(Math.abs(a.cost - 0.10) < 1e-9);
 });
 
