@@ -53,7 +53,7 @@ function monthLabel(month) {
 export async function render({ query, ctx }) {
   const { C, tz, rootDir } = ctx;
   const dataDir = join(rootDir, 'data', 'opencode');
-  const monthParam = /^\d{4}-\d{2}$/.test(query.get('month') ?? '') ? query.get('month') : null;
+  const monthParam = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.get('month') ?? '') ? query.get('month') : null;
 
   const css = pageCss(C);
   const footerLeft = 'Wakawaka · data from OpenCode usage export';

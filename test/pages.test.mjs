@@ -1,6 +1,10 @@
 // test/pages.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PAGES, findPage } from '../src/pages/index.mjs';
 import { startServer } from './helpers.mjs';
 import { renderShell } from '../src/lib/shell.mjs';
@@ -123,4 +127,38 @@ test('the opencode page renders an error card when no exports exist', async () =
   assert.ok(html.includes('Couldn’t load OpenCode usage'));
   assert.ok(!html.includes('Couldn’t load data'), 'must not fall back to the generic title');
   assert.ok(html.startsWith('<!doctype html>') && html.trimEnd().endsWith('</html>'));
+});
+
+test('the opencode page rejects an out-of-range month (bad month number) rather than rolling over', async () => {
+  const html = await findPage('/opencode').render({
+    query: new URLSearchParams('month=9999-99'),
+    body: null,
+    ctx: { C: lumina, tz: 'Asia/Jakarta', env: {}, rootDir: '/nonexistent-wakawaka-root' },
+  });
+  assert.ok(!html.includes('March 10007'), 'Date.UTC rollover must not leak into the subtitle');
+});
+
+test('the opencode page rejects an out-of-range month (month 00) rather than rolling over', async () => {
+  const html = await findPage('/opencode').render({
+    query: new URLSearchParams('month=2026-00'),
+    body: null,
+    ctx: { C: lumina, tz: 'Asia/Jakarta', env: {}, rootDir: '/nonexistent-wakawaka-root' },
+  });
+  assert.ok(!html.includes('December 2025'), 'Date.UTC rollover must not leak into the subtitle');
+});
+
+test('the opencode page still accepts a valid month', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'wakawaka-oc-month-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'data', 'opencode'), { recursive: true });
+  copyFileSync(
+    fileURLToPath(new URL('./fixtures/opencode-baseline.csv', import.meta.url)),
+    join(root, 'data', 'opencode', 'usage.csv'));
+
+  const html = await findPage('/opencode').render({
+    query: new URLSearchParams('month=2026-08'),
+    body: null,
+    ctx: { C: lumina, tz: 'Asia/Jakarta', env: {}, rootDir: root },
+  });
+  assert.ok(html.includes('August 2026'), 'a valid, in-range month must still be accepted');
 });

@@ -62,6 +62,37 @@ test('parseCsv returns empty for empty or header-only input', () => {
   assert.deepEqual(parseCsv(headerOnly), { rows: [], skipped: 0 });
 });
 
+const HEADER = 'date,time,datetime,model,input_tokens,output_tokens,cost_usd';
+
+test('parseCsv skips a row with an empty cost_usd rather than counting it as $0', () => {
+  const csv = [HEADER, '2026-08-01,09:15,2026-08-01 09:15,glm-5.2,1000,100,'].join('\n');
+  const { rows, skipped } = parseCsv(csv);
+  assert.equal(rows.length, 0);
+  assert.equal(skipped, 1);
+});
+
+test('parseCsv skips a row with an empty input_tokens', () => {
+  const csv = [HEADER, '2026-08-01,09:15,2026-08-01 09:15,glm-5.2,,100,0.0100'].join('\n');
+  const { rows, skipped } = parseCsv(csv);
+  assert.equal(rows.length, 0);
+  assert.equal(skipped, 1);
+});
+
+test('parseCsv still accepts a literal zero cost as a valid row', () => {
+  const csv = [HEADER, '2026-08-01,09:15,2026-08-01 09:15,glm-5.2,1000,100,0'].join('\n');
+  const { rows, skipped } = parseCsv(csv);
+  assert.equal(skipped, 0);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].cost, 0);
+});
+
+test('parseCsv skips a row with a whitespace-only numeric field', () => {
+  const csv = [HEADER, '2026-08-01,09:15,2026-08-01 09:15,glm-5.2,1000,   ,0.0100'].join('\n');
+  const { rows, skipped } = parseCsv(csv);
+  assert.equal(rows.length, 0);
+  assert.equal(skipped, 1);
+});
+
 import { aggregate } from '../src/lib/opencode.mjs';
 
 const agg = () => aggregate(parseCsv(sample()).rows);

@@ -44,12 +44,20 @@ export function parseCsv(text) {
   let skipped = 0;
   for (let i = 1; i < lines.length; i++) {
     const f = splitLine(lines[i]);
-    const inputTok = Number(f[at.input_tokens]);
-    const outputTok = Number(f[at.output_tokens]);
-    const cost = Number(f[at.cost_usd]);
+    // Fields are already .trim()ed by splitLine, so an empty string here means
+    // an empty (or whitespace-only) cell. Number('') is 0, not NaN, so that
+    // must be checked explicitly — otherwise a blank cell is miscounted as a
+    // genuine $0.00 request instead of being skipped.
+    const rawIn = f[at.input_tokens];
+    const rawOut = f[at.output_tokens];
+    const rawCost = f[at.cost_usd];
+    const inputTok = Number(rawIn);
+    const outputTok = Number(rawOut);
+    const cost = Number(rawCost);
     const date = f[at.date];
     // One bad row must not poison the totals; count it so the page can say so.
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)
+        || rawIn === '' || rawOut === '' || rawCost === ''
         || !Number.isFinite(inputTok) || !Number.isFinite(outputTok) || !Number.isFinite(cost)) {
       skipped++;
       continue;
