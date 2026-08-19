@@ -24,7 +24,7 @@ for (const theme of ['lumina', 'meridian']) {
   });
 }
 
-import { mkdtempSync, copyFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { findPage } from '../src/pages/index.mjs';
@@ -33,20 +33,23 @@ import meridian from '../src/themes/meridian.mjs';
 
 // data/ is gitignored, so the OpenCode baseline renders the page directly with
 // a committed fixture staged into a temp rootDir, rather than over HTTP.
-function stagedRoot() {
+// Registers its own cleanup against the test context, matching the
+// mkdtempSync/t.after(rmSync) convention in test/opencode.test.mjs.
+function stagedRoot(t) {
   const root = mkdtempSync(join(tmpdir(), 'wakawaka-oc-baseline-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'data', 'opencode'), { recursive: true });
   copyFileSync(`${FIXTURES}opencode-baseline.csv`, join(root, 'data', 'opencode', 'usage.csv'));
   return root;
 }
 
 for (const [name, C] of [['lumina', lumina], ['meridian', meridian]]) {
-  test(`opencode report renders identically to baseline (${name})`, async () => {
+  test(`opencode report renders identically to baseline (${name})`, async (t) => {
     const expected = readFileSync(`${FIXTURES}opencode-${name}.html`, 'utf8');
     const html = await findPage('/opencode').render({
       query: new URLSearchParams('month=2026-08'),
       body: null,
-      ctx: { C, tz: 'Asia/Jakarta', env: {}, rootDir: stagedRoot() },
+      ctx: { C, tz: 'Asia/Jakarta', env: {}, rootDir: stagedRoot(t) },
     });
     const strip = (s) => s.replace(/generated [^<]*/g, 'generated TIMESTAMP');
     assert.equal(strip(html), strip(expected));

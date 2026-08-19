@@ -96,6 +96,23 @@ test('the opencode page declares its documented params', () => {
   }
 });
 
+// The baseline suite deliberately bypasses HTTP (data/ is gitignored, so it
+// renders the page directly against a staged fixture) — so nothing else in
+// the suite exercises the route's actual server wiring. This does, against
+// the real data/opencode/ export that lives in this checkout.
+test('GET /opencode is wired up on the real server', async () => {
+  const srv = await startServer(8909);
+  try {
+    const res = await fetch(`${srv.url}/opencode`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type') ?? '', /text\/html/);
+    const text = await res.text();
+    // Present in both the success and error-card branches, so this holds
+    // regardless of what data/opencode/ currently contains.
+    assert.ok(text.includes('OpenCode Usage'), 'body must contain the page title');
+  } finally { srv.close(); }
+});
+
 test('the opencode page renders an error card when no exports exist', async () => {
   const html = await findPage('/opencode').render({
     query: new URLSearchParams(''),
